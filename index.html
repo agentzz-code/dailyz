@@ -6090,6 +6090,65 @@ html[data-horizon-motion="expressive"] .horizon-quick-action:hover { transform:t
 </style>
 
 \n\n<!-- Apple-inspired Liquid Glass treatment for Horizon's EXISTING navigation.\n     The app is a standalone HTML/CSS/JS app (not React), so this recreates the\n     Glisse visual language without importing its React component package. -->\n<style id="horizon-liquid-glass-navigation-v1">\n#primaryNavigation {\n  --glass-edge: rgba(255,255,255,.58);\n  --glass-surface: rgba(246,249,255,.58);\n  --glass-highlight: rgba(255,255,255,.72);\n  isolation: isolate;\n  background: var(--glass-surface) !important;\n  border: 1px solid var(--glass-edge) !important;\n  -webkit-backdrop-filter: blur(34px) saturate(190%) contrast(1.04);\n  backdrop-filter: blur(34px) saturate(190%) contrast(1.04);\n  box-shadow: 0 18px 48px rgba(24,35,58,.14),\n              inset 0 1px 0 rgba(255,255,255,.82),\n              inset 0 -1px 0 rgba(255,255,255,.18) !important;\n  position: fixed;\n}\n#primaryNavigation::after {\n  content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;\n  border-radius:inherit; opacity:.8;\n  background: linear-gradient(145deg, rgba(255,255,255,.42), transparent 34%, rgba(255,255,255,.08) 68%, rgba(255,255,255,.2));\n}\n#primaryNavigation .tab {\n  position:relative; isolation:isolate;\n  transition: color .22s ease, transform .22s cubic-bezier(.2,.8,.2,1);\n}\n#primaryNavigation .tab:active { transform:scale(.965); }\n#primaryNavigation .tab.active {\n  color:var(--accent, #477be8) !important;\n  background:rgba(255,255,255,.38) !important;\n  border:1px solid rgba(255,255,255,.58);\n  box-shadow:inset 0 1px 0 rgba(255,255,255,.8),\n             0 4px 14px rgba(30,45,75,.09) !important;\n}\n#primaryNavigation .tab.active::before {\n  content:""; position:absolute; inset:0; z-index:-1; border-radius:inherit;\n  background:linear-gradient(135deg,rgba(255,255,255,.42),rgba(255,255,255,.08));\n  pointer-events:none;\n}\n.dark #primaryNavigation {\n  --glass-edge:rgba(255,255,255,.2);\n  --glass-surface:rgba(27,30,39,.68);\n  background:var(--glass-surface) !important;\n  border-color:var(--glass-edge) !important;\n  box-shadow:0 18px 48px rgba(0,0,0,.34),\n             inset 0 1px 0 rgba(255,255,255,.18),\n             inset 0 -1px 0 rgba(255,255,255,.06) !important;\n}\n.dark #primaryNavigation .tab.active {\n  background:rgba(255,255,255,.14) !important;\n  border-color:rgba(255,255,255,.24);\n  box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 4px 14px rgba(0,0,0,.18) !important;\n}\n@media(max-width:760px) {\n  #primaryNavigation {\n    background:rgba(241,245,255,.56) !important;\n    border-radius:28px !important;\n    -webkit-backdrop-filter:blur(38px) saturate(205%) contrast(1.06);\n    backdrop-filter:blur(38px) saturate(205%) contrast(1.06);\n    box-shadow:0 12px 38px rgba(18,30,55,.2),\n               inset 0 1px 0 rgba(255,255,255,.88),\n               inset 0 -1px 0 rgba(255,255,255,.22) !important;\n  }\n  #primaryNavigation .tab.active {\n    background:rgba(255,255,255,.48) !important;\n    border:1px solid rgba(255,255,255,.7);\n    box-shadow:inset 0 1px 0 rgba(255,255,255,.9),\n               0 3px 12px rgba(35,50,80,.12) !important;\n  }\n  .dark #primaryNavigation { background:rgba(25,28,37,.66) !important; }\n  .dark #primaryNavigation .tab.active {\n    background:rgba(255,255,255,.16) !important;\n    border-color:rgba(255,255,255,.23);\n  }\n}\n@media(prefers-reduced-motion:reduce) {\n  #primaryNavigation .tab { transition:none !important; }\n}\n</style>\n
+
+<style id="horizon-premium-tab-motion-v1">
+/* Horizon premium navigation motion: animate the page itself, not just the dock. */
+main > .section.active:not(#ai) {
+  position: relative;
+  animation: horizonSectionEnter 300ms cubic-bezier(.22,.8,.25,1) both;
+  will-change: opacity, top;
+}
+/* The AI workspace uses fixed-position layers; keep its geometry untouched. */
+main > #ai.active {
+  animation: horizonAiSectionEnter 240ms ease-out both;
+}
+@keyframes horizonSectionEnter {
+  from { opacity: 0; top: 11px; }
+  62% { opacity: 1; }
+  to { opacity: 1; top: 0; }
+}
+@keyframes horizonAiSectionEnter {
+  from { opacity: .72; }
+  to { opacity: 1; }
+}
+#primaryNavigation .tab.active .nav-icon {
+  animation: horizonNavIconEnter 260ms cubic-bezier(.2,.85,.25,1) both;
+}
+#primaryNavigation .tab.active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .78;
+  transform: translateX(-50%);
+  animation: horizonNavIndicatorEnter 220ms ease-out both;
+  pointer-events: none;
+}
+@keyframes horizonNavIconEnter {
+  from { transform: translateY(2px) scale(.88); }
+  to { transform: translateY(0) scale(1); }
+}
+@keyframes horizonNavIndicatorEnter {
+  from { opacity: 0; transform: translateX(-50%) scale(.4); }
+  to { opacity: .78; transform: translateX(-50%) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  main > .section.active:not(#ai),
+  main > #ai.active,
+  #primaryNavigation .tab.active .nav-icon,
+  #primaryNavigation .tab.active::after {
+    animation: none !important;
+    top: auto !important;
+    transform: none !important;
+  }
+  main > .section.active:not(#ai) { will-change: auto; }
+}
+</style>
+
 </head>
 
 <body>
@@ -13705,6 +13764,7 @@ done: "تەواو",
                     tab.classList.remove(
                         "active"
                     );
+                    tab.removeAttribute("aria-current");
 
                 });
 
@@ -13732,6 +13792,7 @@ done: "تەواو",
                 tab.classList.add(
                     "active"
                 );
+                tab.setAttribute("aria-current", "page");
             }
 
             // Selection haptic for tab navigation
@@ -28019,52 +28080,16 @@ document.documentElement.classList.toggle(
                     const aiConfig={tone:aiSettings.tone,detail:aiSettings.detail,memory:[aiSettings.memory,aiBuildCrossChatContext()].filter(Boolean).join("\n\n").slice(0,3000),permission:aiSettings.permission,rules:aiSettings.rules,context:aiBuildContext()};
                     const response=await fetch(AI_ENDPOINT.replace(/\/+$/,"")+"/voice-token",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+idToken},body:JSON.stringify({aiConfig,voice:this.voice})});
                     const tokenData=await response.json().catch(()=>({}));
-                    if(!response.ok||!tokenData.token){
-                        const diagnostic=tokenData.providerStatus?" (Google HTTP "+tokenData.providerStatus+(tokenData.providerStatusText?" · "+tokenData.providerStatusText:"")+")":"";
-                        const reason=Array.isArray(tokenData.providerReason)&&tokenData.providerReason.length?" · "+tokenData.providerReason.join(", "):"";
-                        throw new Error((tokenData.message||"Could not create a secure Gemini Live session.")+diagnostic+reason);
-                    }
+                    if(!response.ok||!tokenData.token)throw new Error(tokenData.message||"Could not create a secure Gemini Live session.");
                     setStatus("Connecting to Horizon Live…", "");
-                    const url="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token="+encodeURIComponent(tokenData.token);
+                    const url="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token="+encodeURIComponent(tokenData.token);
                     await new Promise((resolve,reject)=>{
-                        const ws=new WebSocket(url);this.ws=ws;let settled=false,opened=false,socketError=false,lastServerMessage="";
-                        const finishError=message=>{if(settled)return;settled=true;clearTimeout(timeout);reject(new Error(message));};
-                        const timeout=setTimeout(()=>{
-                            if(!settled){
-                                const detail=opened
-                                    ? "The WebSocket opened, but Google did not send setupComplete within 30 seconds."
-                                    : "The WebSocket handshake did not open within 30 seconds.";
-                                const state=" WebSocket state: "+ws.readyState+".";
-                                const server=lastServerMessage?" Last server message: "+lastServerMessage:"";
-                                settled=true;try{ws.close();}catch(_){}
-                                reject(new Error("Gemini Live connection timed out. "+detail+state+(socketError?" A socket error was also reported.":"")+server));
-                            }
-                        },30000);
-                        ws.onopen=()=>{
-                            opened=true;
-                            try{ws.send(JSON.stringify({setup:{model:tokenData.model||"models/gemini-3.8-live",...(tokenData.sessionConfig||{})}}));}
-                            catch(error){finishError("Gemini Live setup could not be sent: "+(error?.message||String(error)));}
-                        };
-                        ws.onmessage=event=>{
-                            let data;try{data=JSON.parse(event.data);}catch(_){lastServerMessage="Received a non-JSON server frame.";return;}
-                            const errorPayload=data?.error||data?.serverError||data?.server_error;
-                            if(errorPayload){
-                                const message=typeof errorPayload==="string"?errorPayload:(errorPayload.message||errorPayload.status||JSON.stringify(errorPayload));
-                                lastServerMessage=String(message).slice(0,500);
-                                finishError("Google rejected the Gemini Live session setup: "+lastServerMessage);
-                                try{ws.close();}catch(_){}
-                                return;
-                            }
-                            if(data.setupComplete&&!settled){settled=true;clearTimeout(timeout);this.connected=true;this.ready=true;resolve();}
-                            this.handleMessage(data);
-                        };
-                        ws.onerror=()=>{socketError=true;};
-                        ws.onclose=event=>{
-                            if(!settled){
-                                const reason=event.reason?" · "+String(event.reason).slice(0,300):"";
-                                finishError("Gemini Live closed before setup completed (code "+event.code+reason+")."+(opened?" The WebSocket opened but session setup was not confirmed.":" The WebSocket handshake did not complete."));
-                            }else if(!this.closing){this.connected=false;this.ready=false;this.stopAudio();setStatus("Connection ended. Start a new session to continue.","");setControls(false);}
-                        };
+                        const ws=new WebSocket(url);this.ws=ws;let settled=false;
+                        const timeout=setTimeout(()=>{if(!settled){settled=true;try{ws.close();}catch(_){}reject(new Error("Gemini Live connection timed out."));}},15000);
+                        ws.onopen=()=>{ws.send(JSON.stringify({setup:{model:tokenData.model||"models/gemini-3.8-live",...(tokenData.sessionConfig||{})}}));};
+                        ws.onmessage=event=>{let data;try{data=JSON.parse(event.data);}catch(_){return;}if(data.setupComplete&&!settled){settled=true;clearTimeout(timeout);this.connected=true;this.ready=true;resolve();}this.handleMessage(data);};
+                        ws.onerror=()=>{if(!settled){settled=true;clearTimeout(timeout);reject(new Error("Could not establish the Gemini Live connection. Check model access and API configuration."));}};
+                        ws.onclose=event=>{if(!settled){settled=true;clearTimeout(timeout);reject(new Error("Gemini Live closed before setup completed (code "+event.code+")."));}else if(!this.closing){this.connected=false;this.ready=false;this.stopAudio();setStatus("Connection ended. Start a new session to continue.","");setControls(false);}};
                     });
                     await this.startAudio();
                     setControls(true);setStatus(this.mode==="ptt"?"Connected — hold to talk":"Listening…","listening");
