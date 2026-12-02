@@ -27603,6 +27603,18 @@ document.documentElement.classList.toggle(
               #aiSettingsModal .hLiveSettingsHint{margin:4px 0 10px;color:var(--ai-muted,#999);font:12px/1.45 system-ui}
               #aiSettingsModal #horizonLiveSettingsWake{width:18px;height:18px;vertical-align:middle;margin-right:8px}
               #aiLiveBtn.is-live{color:#ed6875!important;background:#ed687522!important}
+              #horizonLiveInline{position:relative;display:flex;flex-wrap:wrap;justify-content:center;gap:18px;padding:24px 20px 14px;flex-shrink:0;background:radial-gradient(ellipse at 50% 100%,#1c3581 0%,#101a42 65%,#0a122b 100%);border:1px solid #819cff26;border-radius:26px;isolation:isolate}
+              #horizonLiveInline .hLiveDot{display:none}
+              #horizonLiveInline .hLiveBubble{--level:0;position:relative;order:0;width:clamp(130px,30vw,240px);height:100px;border-radius:100px;overflow:hidden;background:linear-gradient(#020308 28%,#071328 58%,#2459d6 84%,#6ab7ff);box-shadow:0 12px 40px #2864ff30;transform:scale(calc(1 + var(--level)*.09),calc(1 + var(--level)*.22));will-change:transform;transition:box-shadow .2s}
+              #horizonLiveInline .hLiveBubble::after{content:"";position:absolute;inset:45% -15% -65%;border-radius:50%;background:radial-gradient(ellipse,#76ceff 0%,#397aff 35%,transparent 68%);filter:blur(12px);transform:translateY(calc(var(--level)*-36px)) scaleX(calc(1 + var(--level)*.3));opacity:calc(.5 + var(--level)*.5)}
+              #horizonLiveInline[data-audio="output"] .hLiveBubble{box-shadow:0 8px 45px #628eff65}
+              #horizonLiveInline button{order:1;width:56px;height:56px;padding:0;border-radius:50%;border:1px solid #bfceff50;background:#162041;color:#eef4ff;flex:0 0 56px;font-size:12px}
+              #horizonLiveInline button.end{order:2;background:#162041;border-color:#bfceff50;font-size:28px}
+              #horizonLiveInline button:disabled{opacity:.4;cursor:default}
+              #horizonLiveInline button:focus-visible{outline:2px solid #9edbff;outline-offset:4px}
+              #horizonLiveInline .hLiveInlineText{order:3;flex:0 0 100%;text-align:center;color:#cedbff;font-size:12px;margin-top:4px}
+              @media(max-width:420px){#horizonLiveInline{gap:12px;padding:20px 10px 12px}#horizonLiveInline .hLiveBubble{width:130px;height:80px}#horizonLiveInline button{width:46px;height:46px;flex-basis:46px}}
+              @media(prefers-reduced-motion:reduce){#horizonLiveInline .hLiveBubble{transform:none;will-change:auto}#horizonLiveInline .hLiveBubble::after{transform:none;filter:blur(12px)}}
               .ai-message.hLiveCaption{white-space:pre-wrap}
               .user-message.hLiveCaption{white-space:pre-wrap}
             `;
@@ -27614,7 +27626,7 @@ document.documentElement.classList.toggle(
             inline.id = "horizonLiveInline";
             inline.hidden = true;
             inline.dataset.state = "idle";
-            inline.innerHTML = `<span class="hLiveDot" aria-hidden="true"></span><span class="hLiveInlineText" id="horizonLiveInlineStatus" role="status" aria-live="polite">Live is off</span><button type="button" id="horizonLiveMute" disabled>Mute</button><button type="button" id="horizonLiveEnd" class="end" disabled>End</button>`;
+            inline.innerHTML = `<span class="hLiveBubble" aria-hidden="true"></span><span class="hLiveInlineText" id="horizonLiveInlineStatus" role="status" aria-live="polite">Live is off</span><button type="button" id="horizonLiveMute" disabled>Mute</button><button type="button" id="horizonLiveEnd" class="end" aria-label="End live conversation" title="End live conversation" disabled>×</button>`;
             const aiInput = document.querySelector("#ai .aiInput");
             if (aiInput) aiInput.parentElement.insertBefore(inline, aiInput);
 
@@ -27802,14 +27814,43 @@ document.documentElement.classList.toggle(
                     if(this.closing){this.stream.getTracks().forEach(track=>track.stop());this.stream=null;return;}
                     await refreshMics();const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)throw new Error("Web Audio is not supported in this browser.");this.audioContext=new Ctx({latencyHint:"interactive"});await this.audioContext.resume();this.source=this.audioContext.createMediaStreamSource(this.stream);this.processor=this.audioContext.createScriptProcessor(4096,1,1);this.silentGain=this.audioContext.createGain();this.silentGain.gain.value=0;
                     this.processor.onaudioprocess=e=>{if(!this.connected||!this.ready||this.muted||!this.capturing||this.ws?.readyState!==WebSocket.OPEN)return;const pcm=floatToPcm16(resampleTo16k(e.inputBuffer.getChannelData(0),this.audioContext.sampleRate));this.send({realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:base64FromBytes(pcm)}}});};
-                    this.source.connect(this.processor);this.processor.connect(this.silentGain);this.silentGain.connect(this.audioContext.destination);this.capturing=this.mode==="live";
+                    this.source.connect(this.processor);this.processor.connect(this.silentGain);this.silentGain.connect(this.audioContext.destination);this.capturing=this.mode==="live";this.startVisualizer();
+                }
+                startVisualizer(){
+                    this.inputAnalyser=this.audioContext.createAnalyser();
+                    this.outputAnalyser=this.audioContext.createAnalyser();
+                    this.inputAnalyser.fftSize=this.outputAnalyser.fftSize=256;
+                    this.source.connect(this.inputAnalyser);
+                    this.outputAnalyser.connect(this.audioContext.destination);
+                    const input=new Float32Array(256),output=new Float32Array(256);
+                    const bubble=inline.querySelector(".hLiveBubble");
+                    let smoothed=0;
+                    const rms=(analyser,buffer)=>{analyser.getFloatTimeDomainData(buffer);let sum=0;for(const n of buffer)sum+=n*n;return Math.sqrt(sum/buffer.length);};
+                    const draw=()=>{
+                        if(!this.audioContext||this.closing)return;
+                        const spoken=rms(this.outputAnalyser,output);
+                        const heard=(!this.muted&&this.capturing)?rms(this.inputAnalyser,input):0;
+                        const target=Math.min(1,Math.max(0,Math.max(spoken,heard)-.008)*7);
+                        smoothed+=(target-smoothed)*(target>smoothed?.5:.15);
+                        bubble.style.setProperty("--level",smoothed.toFixed(3));
+                        inline.dataset.audio=spoken>.008?"output":heard>.008?"input":"quiet";
+                        this.visualFrame=requestAnimationFrame(draw);
+                    };
+                    draw();
+                }
+                stopVisualizer(){
+                    cancelAnimationFrame(this.visualFrame);
+                    this.inputAnalyser?.disconnect();this.outputAnalyser?.disconnect();
+                    this.inputAnalyser=null;this.outputAnalyser=null;
+                    inline.querySelector(".hLiveBubble")?.style.setProperty("--level","0");
+                    inline.dataset.audio="quiet";
                 }
                 startCapture(){if(!this.connected||this.mode!=="ptt")return;this.capturing=true;status("Listening…","listening");}
                 stopCapture(){this.capturing=false;if(this.connected&&this.ws?.readyState===WebSocket.OPEN)this.send({realtimeInput:{audioStreamEnd:true}});}
                 send(value){if(this.ws?.readyState===WebSocket.OPEN)this.ws.send(JSON.stringify(value));}
-                playPcm(encoded,mime){if(!this.audioContext)return;const rate=Number((String(mime).match(/rate=(\d+)/)||[])[1]||24000);const bytes=bytesFromBase64(encoded);const pcm=new Int16Array(bytes.buffer,bytes.byteOffset,Math.floor(bytes.byteLength/2));const samples=new Float32Array(pcm.length);for(let i=0;i<pcm.length;i++)samples[i]=pcm[i]/32768;const buffer=this.audioContext.createBuffer(1,samples.length,rate);buffer.copyToChannel(samples,0);const src=this.audioContext.createBufferSource();src.buffer=buffer;src.connect(this.audioContext.destination);const start=Math.max(this.audioContext.currentTime+0.02,this.playAt);this.playAt=start+buffer.duration;this.outputSources.add(src);src.onended=()=>this.outputSources.delete(src);src.start(start);}
+                playPcm(encoded,mime){if(!this.audioContext)return;const rate=Number((String(mime).match(/rate=(\d+)/)||[])[1]||24000);const bytes=bytesFromBase64(encoded);const pcm=new Int16Array(bytes.buffer,bytes.byteOffset,Math.floor(bytes.byteLength/2));const samples=new Float32Array(pcm.length);for(let i=0;i<pcm.length;i++)samples[i]=pcm[i]/32768;const buffer=this.audioContext.createBuffer(1,samples.length,rate);buffer.copyToChannel(samples,0);const src=this.audioContext.createBufferSource();src.buffer=buffer;src.connect(this.outputAnalyser||this.audioContext.destination);const start=Math.max(this.audioContext.currentTime+0.02,this.playAt);this.playAt=start+buffer.duration;this.outputSources.add(src);src.onended=()=>this.outputSources.delete(src);src.start(start);}
                 stopPlayback(){for(const src of this.outputSources){try{src.stop();}catch(_){}}this.outputSources.clear();this.playAt=this.audioContext?.currentTime||0;}
-                stopAudio(){this.capturing=false;try{this.processor?.disconnect();this.source?.disconnect();this.silentGain?.disconnect();}catch(_){}try{this.stream?.getTracks().forEach(t=>t.stop());}catch(_){}try{this.audioContext?.close();}catch(_){}this.stream=null;this.audioContext=null;this.processor=null;this.source=null;this.silentGain=null;this.stopPlayback();}
+                stopAudio(){this.stopVisualizer();this.capturing=false;try{this.processor?.disconnect();this.source?.disconnect();this.silentGain?.disconnect();}catch(_){}try{this.stream?.getTracks().forEach(t=>t.stop());}catch(_){}try{this.audioContext?.close();}catch(_){}this.stream=null;this.audioContext=null;this.processor=null;this.source=null;this.silentGain=null;this.stopPlayback();}
                 async end(){this.closing=true;this.cancelConnect?.();this.connected=false;this.ready=false;this.stopAudio();try{this.ws?.close(1000,"User ended session");}catch(_){}this.ws=null;setControls(false);commitPartialLiveTurn();status("Live conversation ended.");if(wakeEnabled&&$("ai")?.classList.contains("active"))setTimeout(startWakeRecognition,350);}
             }
             async function startLive(){
