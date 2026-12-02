@@ -17319,6 +17319,21 @@ document.documentElement.classList.toggle(
             if (!response.ok) throw new Error(result.error || "The notification service could not send this message.");
             return result;
         };
+        window.horizonScheduleAIReminder = async function(title, message, scheduledAt) {
+            if (!currentUser) throw new Error("Sign in to schedule an AI reminder.");
+            if (!pushSettings?.masterEnabled) throw new Error("Enable notifications in Settings first.");
+            const deviceId = localStorage.getItem("dailykrd_device_id");
+            if (!deviceId) throw new Error("Enable notifications on this device first.");
+            if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(scheduledAt || ""))) throw new Error("Choose a valid reminder date and time.");
+            const token = await window.__horizonGetFirebaseIdToken();
+            const response = await fetch(`${PUSH_API_ENDPOINT}/ai-reminder`, {
+                method: "POST", headers: {"Content-Type":"application/json", "Authorization":"Bearer " + token},
+                body: JSON.stringify({deviceId, title, message, scheduledAt})
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(result.error || "The reminder service could not schedule this reminder.");
+            return result;
+        };
         
         /* --- VAPID PUBLIC KEY --- */
         const VAPID_PUBLIC_KEY = "BGKKQ6FV_DSfQeAiPDhsp-oVJng1M2dadQJ6xWi5DO_Ja2hY-vD-IUQ3QgL62FhiK-kCB7OraPnqTl4SMgPB2rw";
@@ -26832,7 +26847,10 @@ document.documentElement.classList.toggle(
                 controls.push({id,label:String(label).trim().slice(0,180),type:el.type||el.tagName.toLowerCase(),value:el.value||'',checked:el.checked,options:el.options?Array.from(el.options).map(o=>({value:o.value,label:o.text})):undefined});
             }
             for(const [id,node] of aiControlNodes)if(!node.isConnected)aiControlNodes.delete(id);
-            return {sections:Array.from(document.querySelectorAll('section.section[id]')).filter(e=>e.id!=='aiSettingsModal').map(e=>e.id),controls:controls.slice(0,160),screen:document.querySelector('section.active')?.innerText?.slice(0,10000)||'',tasks:window.__paBridge?.todayTasks?.()};
+            const timezoneOffsetHours=Number(getUserCoords()?.timezone??3);
+            const localClock=new Date(Date.now()+timezoneOffsetHours*3600000);
+            const localNow=[localClock.getUTCFullYear(),String(localClock.getUTCMonth()+1).padStart(2,'0'),String(localClock.getUTCDate()).padStart(2,'0')].join('-')+'T'+String(localClock.getUTCHours()).padStart(2,'0')+':'+String(localClock.getUTCMinutes()).padStart(2,'0');
+            return {sections:Array.from(document.querySelectorAll('section.section[id]')).filter(e=>e.id!=='aiSettingsModal').map(e=>e.id),controls:controls.slice(0,160),screen:document.querySelector('section.active')?.innerText?.slice(0,10000)||'',tasks:window.__paBridge?.todayTasks?.(),localNow,timezoneOffsetHours};
         }
         async function aiExecuteAppControl(args) {
             if(aiSettings.permission!=='full')return {ok:false,error:'Full access is not enabled. No action executed.'};
@@ -26848,6 +26866,11 @@ document.documentElement.classList.toggle(
                     const result=await window.horizonSendAINotification(args.title||"Horizon AI",args.message);
                     aiLogAction("AI notification: "+String(args.title||"Horizon AI"),"accepted");
                     return {ok:true,status:"Push service accepted the notification for delivery."};
+                }
+                if(operation==='schedule_reminder') {
+                    const result=await window.horizonScheduleAIReminder(args.title||"Horizon reminder",args.message,args.scheduledAt);
+                    aiLogAction("AI reminder: "+String(args.title||"Horizon reminder"),"scheduled");
+                    return {ok:true,status:"Reminder scheduled.",scheduledAt:result.scheduledAt,timezone:result.timezone};
                 }
                 if(operation==='navigate') {
                     if(!aiAppSnapshot().sections.includes(target))throw Error('Unknown app section');
