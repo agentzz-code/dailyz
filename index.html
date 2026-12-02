@@ -27536,6 +27536,18 @@ document.documentElement.classList.toggle(
             function resampleTo16k(input, sourceRate) { if(sourceRate===16000)return input;const ratio=sourceRate/16000;const length=Math.floor(input.length/ratio);const out=new Float32Array(length);for(let i=0;i<length;i++){const start=Math.floor(i*ratio),end=Math.min(Math.floor((i+1)*ratio),input.length);let sum=0;for(let j=start;j<end;j++)sum+=input[j];out[i]=sum/Math.max(1,end-start);}return out; }
             function floatToPcm16(float32) { const out=new Int16Array(float32.length);for(let i=0;i<float32.length;i++){const s=Math.max(-1,Math.min(1,float32[i]));out[i]=s<0?s*32768:s*32767;}return new Uint8Array(out.buffer); }
 
+            async function decodeLiveFrame(frame) {
+                const text = typeof frame === "string" ? frame
+                    : frame instanceof Blob ? await frame.text()
+                    : frame instanceof ArrayBuffer ? new TextDecoder().decode(frame)
+                    : ArrayBuffer.isView(frame) ? new TextDecoder().decode(frame)
+                    : null;
+                if (text === null) throw new Error("Unsupported WebSocket frame format");
+                const message = JSON.parse(text);
+                if (!message || typeof message !== "object") throw new Error("Invalid Live response");
+                return message;
+            }
+
             class HorizonLiveEngine {
                 constructor(){this.ws=null;this.stream=null;this.audioContext=null;this.source=null;this.processor=null;this.silentGain=null;this.connected=false;this.ready=false;this.muted=false;this.mode="live";this.transcript=[];this.playAt=0;this.outputSources=new Set();this.startedAt=0;this.inputText="";this.outputText="";this.closing=false;}
                 async start(){
@@ -27550,16 +27562,58 @@ document.documentElement.classList.toggle(
                     const tokenData=await response.json().catch(()=>({}));
                     if(!response.ok||!tokenData.token)throw new Error(tokenData.message||"Could not create a secure Gemini Live session.");
                     setStatus("Connecting to Horizon Live…", "");
-                    const url="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token="+encodeURIComponent(tokenData.token);
+                    const model = tokenData.model || tokenData.sessionConfig?.model;
+                    if (!model || typeof model !== "string") throw new Error("The voice-token service did not return a Live model. Configure its Gemini Live model and try again.");
+                    const url="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token="+encodeURIComponent(tokenData.token);
                     await new Promise((resolve,reject)=>{
-                        const ws=new WebSocket(url);this.ws=ws;let settled=false;
-                        const timeout=setTimeout(()=>{if(!settled){settled=true;try{ws.close();}catch(_){}reject(new Error("Gemini Live connection timed out."));}},15000);
-                        ws.onopen=()=>{ws.send(JSON.stringify({setup:{model:tokenData.model||"models/gemini-3.8-live",...(tokenData.sessionConfig||{})}}));};
-                        ws.onmessage=event=>{let data;try{data=JSON.parse(event.data);}catch(_){return;}if(data.setupComplete&&!settled){settled=true;clearTimeout(timeout);this.connected=true;this.ready=true;resolve();}this.handleMessage(data);};
-                        ws.onerror=()=>{if(!settled){settled=true;clearTimeout(timeout);reject(new Error("Could not establish the Gemini Live connection. Check model access and API configuration."));}};
-                        ws.onclose=event=>{if(!settled){settled=true;clearTimeout(timeout);reject(new Error("Gemini Live closed before setup completed (code "+event.code+")."));}else if(!this.closing){this.connected=false;this.ready=false;this.stopAudio();setStatus("Connection ended. Start a new session to continue.","");setControls(false);}};
+                        const ws=new WebSocket(url);this.ws=ws;ws.binaryType="arraybuffer";
+                        let settled=false, opened=false, messages=Promise.resolve();
+                        const fail=error=>{
+                            if(settled)return;
+                            settled=true;clearTimeout(timeout);this.cancelConnect=null;
+                            reject(error);
+                            try{ws.close();}catch(_){}
+                        };
+                        this.cancelConnect=()=>fail(new Error("Live connection cancelled."));
+                        const timeout=setTimeout(()=>fail(new Error(opened
+                            ? "Gemini connected but did not confirm session setup. Check the voice-token service's Live model and session configuration."
+                            : "Could not reach Gemini Live. Check your connection or whether this network blocks WebSockets.")),20000);
+                        ws.onopen=()=>{
+                            opened=true;
+                            if(this.closing){fail(new Error("Live connection cancelled."));return;}
+                            try{ws.send(JSON.stringify({setup:{...(tokenData.sessionConfig||{}),model:model.startsWith("models/")?model:"models/"+model}}));}
+                            catch(error){fail(error);}
+                        };
+                        ws.onmessage=event=>{
+                            // Decode binary frames and preserve their arrival order.
+                            messages=messages.then(async()=>{
+                                if(this.closing || this.ws!==ws)return;
+                                const data=await decodeLiveFrame(event.data);
+                                if(data.error){
+                                    const error=new Error("Gemini Live: "+String(data.error.message||data.error.status||"Session rejected"));
+                                    if(!settled)fail(error);
+                                    else {await this.end();setStatus(error.message,"");}
+                                    return;
+                                }
+                                if((data.setupComplete || data.setup_complete) && !settled){
+                                    settled=true;clearTimeout(timeout);this.cancelConnect=null;
+                                    this.connected=true;this.ready=true;resolve();
+                                }
+                                this.handleMessage(data);
+                            }).catch(error=>{
+                                if(!settled)fail(new Error("Could not read Gemini Live's response: "+error.message));
+                                else if(!this.closing){this.end().then(()=>setStatus("Could not read the Live response: "+error.message,""));}
+                            });
+                        };
+                        ws.onerror=()=>fail(new Error("Could not establish the Gemini Live connection. Check the ephemeral token and Live model configuration."));
+                        ws.onclose=event=>{
+                            if(!settled)fail(new Error("Gemini Live closed before setup completed (code "+event.code+")"+(event.reason?": "+event.reason:".")));
+                            else if(!this.closing){this.connected=false;this.ready=false;this.stopAudio();setStatus("Connection ended"+(event.reason?": "+event.reason:". Start a new session to continue."),"");setControls(false);}
+                        };
                     });
+                    if(this.closing)return;
                     await this.startAudio();
+                    if(this.closing)return;
                     setControls(true);setStatus(this.mode==="ptt"?"Connected — hold to talk":"Listening…","listening");
                     if(this.mode==="ptt")this.stopCapture();
                 }
@@ -27577,6 +27631,7 @@ document.documentElement.classList.toggle(
                 updateCaption(who,text){const clean=String(text||"").trim();if(!clean)return;this.transcript.push({role:who==="You"?"user":"assistant",content:clean});setTranscript(this.transcript.slice(-12).map(x=>(x.role==="user"?"You: ":"Horizon: ")+x.content).join("\n\n"));}
                 async startAudio(){
                     this.stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+                    if(this.closing){this.stream.getTracks().forEach(track=>track.stop());this.stream=null;return;}
                     const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)throw new Error("Web Audio is not supported in this browser.");
                     this.audioContext=new Ctx();await this.audioContext.resume();this.source=this.audioContext.createMediaStreamSource(this.stream);
                     this.processor=this.audioContext.createScriptProcessor(4096,1,1);this.silentGain=this.audioContext.createGain();this.silentGain.gain.value=0;
@@ -27590,11 +27645,17 @@ document.documentElement.classList.toggle(
                 playPcm(encoded,mime){if(!this.audioContext)return;const rate=Number((String(mime).match(/rate=(\d+)/)||[])[1]||24000);const bytes=bytesFromBase64(encoded);const pcm=new Int16Array(bytes.buffer,bytes.byteOffset,Math.floor(bytes.byteLength/2));const samples=new Float32Array(pcm.length);for(let i=0;i<pcm.length;i++)samples[i]=pcm[i]/32768;const buffer=this.audioContext.createBuffer(1,samples.length,rate);buffer.copyToChannel(samples,0);const src=this.audioContext.createBufferSource();src.buffer=buffer;src.connect(this.audioContext.destination);const start=Math.max(this.audioContext.currentTime+0.02,this.playAt);this.playAt=start+buffer.duration;this.outputSources.add(src);src.onended=()=>this.outputSources.delete(src);src.start(start);}
                 stopPlayback(){for(const src of this.outputSources){try{src.stop();}catch(_){}}this.outputSources.clear();this.playAt=this.audioContext?.currentTime||0;}
                 stopAudio(){this.capturing=false;try{this.processor?.disconnect();this.source?.disconnect();this.silentGain?.disconnect();}catch(_){}try{this.stream?.getTracks().forEach(t=>t.stop());}catch(_){}try{this.audioContext?.close();}catch(_){}this.stream=null;this.audioContext=null;this.processor=null;this.source=null;this.silentGain=null;this.stopPlayback();}
-                async end(){this.closing=true;this.connected=false;this.ready=false;this.stopAudio();try{this.ws?.close(1000,"User ended session");}catch(_){}this.ws=null;setControls(false);setStatus("Conversation ended","");}
+                async end(){this.closing=true;this.cancelConnect?.();this.connected=false;this.ready=false;this.stopAudio();try{this.ws?.close(1000,"User ended session");}catch(_){}this.ws=null;setControls(false);setStatus("Conversation ended","");}
             }
 
             async function openLive(){overlay.classList.add("open");document.body.style.overflow="hidden";setTranscript("");setControls(false);setStatus("Ready to connect","");modeSelect.disabled=false;voiceSelect.disabled=false;}
-            async function startLive(){if(live)return;try{live=new HorizonLiveEngine();await live.start();}catch(error){await live?.end().catch(()=>{});live=null;setControls(false);setStatus(error.message||"Could not start Horizon Live","");}}
+            async function startLive(){
+                if(live?.connected)return;
+                if(live){await live.end();live=null;}
+                const session=new HorizonLiveEngine();live=session;setControls(true);
+                try{await session.start();}
+                catch(error){const cancelled=session.closing;await session.end().catch(()=>{});if(live===session){live=null;setControls(false);if(!cancelled)setStatus(error.message||"Could not start Horizon Live","");}}
+            }
             async function closeLive(){if(live){const session=live;await session.end();live=null;const entries=session.transcript.slice();if(entries.length&&confirm("Save this Live conversation to your current Horizon AI chat?")){const updated=aiConversationHistory.concat(entries).slice(-AI_HISTORY_LIMIT*2);aiConversationHistory=updated;aiSaveHistory(updated);aiRenderCurrentChat();aiRenderChatLists();}}overlay.classList.remove("open");document.body.style.overflow="";}
             liveBtn.addEventListener("click",openLive);
             $("horizonLiveClose").addEventListener("click",closeLive);$("horizonLiveEnd").addEventListener("click",closeLive);$("horizonLiveStart").addEventListener("click",startLive);
