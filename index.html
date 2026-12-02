@@ -8280,6 +8280,11 @@ html[data-h-bg-paused="true"] .motion-bg,html[data-h-bg-paused="true"] .motion-o
                 Create Account
             </button>
 
+            <div style="display:grid;gap:10px;margin-top:14px">
+                <button class="auth-button" id="googleSignIn" type="button">Continue with Google</button>
+                <button class="auth-button" id="appleSignIn" type="button">Continue with Apple</button>
+                <button class="auth-button" id="forgotPassword" type="button">Forgot password?</button>
+            </div>
             <div class="auth-switch">
 
                 <span id="switchText">
@@ -8363,7 +8368,8 @@ html[data-h-bg-paused="true"] .motion-bg,html[data-h-bg-paused="true"] .motion-o
             signInWithEmailAndPassword,
             signOut,
             onAuthStateChanged,
-            getIdToken
+            getIdToken,
+            GoogleAuthProvider, OAuthProvider, signInWithPopup, sendPasswordResetEmail, updateProfile
         } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
 
         import {
@@ -12921,6 +12927,9 @@ done: "تەواو",
         /* AUTH */
 
         function setAuthMode() {
+            document.getElementById('passwordInput').autocomplete = signUpMode ? 'new-password' : 'current-password';
+            document.getElementById('forgotPassword').hidden = signUpMode;
+            clearError();
 
             document.getElementById(
                 "usernameInput"
@@ -12973,6 +12982,51 @@ done: "تەواو",
 
         let authOperationInProgress = false;
 
+
+        function socialAuthError(error) {
+            const messages = {
+                'auth/popup-blocked': 'Allow popups for Horizon, then try again.',
+                'auth/popup-closed-by-user': 'Sign-in was cancelled. Please try again.',
+                'auth/cancelled-popup-request': 'Another sign-in is already open.',
+                'auth/operation-not-allowed': 'This sign-in provider needs to be enabled in Firebase Authentication.',
+                'auth/unauthorized-domain': 'This website needs to be added to Firebase authorized domains.',
+                'auth/account-exists-with-different-credential': 'This email uses another sign-in method. Sign in with your existing method to keep your account.',
+                'auth/network-request-failed': 'Connection failed. Check your internet and try again.'
+            };
+            return messages[error.code] || 'Unable to sign in. Please try again.';
+        }
+        async function socialSignIn(kind) {
+            if (authOperationInProgress) return;
+            authOperationInProgress = true;
+            clearError();
+            const buttons = ['authButton','googleSignIn','appleSignIn','forgotPassword'].map(id=>document.getElementById(id));
+            buttons.forEach(button=>button.disabled=true);
+            try {
+                const provider = kind === 'google' ? new GoogleAuthProvider() : new OAuthProvider('apple.com');
+                if (kind === 'google') provider.setCustomParameters({prompt:'select_account'});
+                else { provider.addScope('email'); provider.addScope('name'); }
+                const result = await signInWithPopup(auth, provider);
+                if (auth.currentUser?.uid !== result.user.uid) return;
+                document.getElementById('authOverlay').classList.remove('active');
+                document.getElementById('passwordInput').value = '';
+                document.getElementById('confirmPasswordInput').value = '';
+            } catch(error) { showError(socialAuthError(error)); }
+            finally { authOperationInProgress=false; buttons.forEach(button=>button.disabled=false); }
+        }
+        document.getElementById('googleSignIn').addEventListener('click',()=>socialSignIn('google'));
+        document.getElementById('appleSignIn').addEventListener('click',()=>socialSignIn('apple'));
+        document.getElementById('forgotPassword').addEventListener('click',async()=>{
+            if (authOperationInProgress) return;
+            const email=document.getElementById('emailInput').value.trim();
+            if (!email) { showError('Enter your email address first.'); return; }
+            authOperationInProgress=true;
+            try {
+                await sendPasswordResetEmail(auth,email);
+                showError('If this email has a password account, a reset link has been sent. Check your inbox and spam folder.');
+            } catch(error) {
+                showError(error.code==='auth/user-not-found' ? 'If this email has a password account, a reset link has been sent.' : error.code==='auth/invalid-email' ? 'Enter a valid email address.' : 'Could not request a reset. Please try again later.');
+            } finally { authOperationInProgress=false; }
+        });
 
         async function createAccount() {
 
@@ -13054,57 +13108,9 @@ done: "تەواو",
 
             try {
 
-                let result;
-
-                let isNewAccount = true;
-
-                try {
-
-                    result =
-                        await createUserWithEmailAndPassword(
-                            auth,
-                            email,
-                            password
-                        );
-
-                } catch (error) {
-
-                    if (
-                        error &&
-                        (error.code === "auth/email-already-in-use" ||
-                         error.code === "auth/account-exists-with-different-credential")
-                    ) {
-
-                        isNewAccount = false;
-
-                        try {
-
-                            result =
-                                await signInWithEmailAndPassword(
-                                    auth,
-                                    email,
-                                    password
-                                );
-
-                        } catch (signInError) {
-
-                            if (
-                                signInError &&
-                                (signInError.code === "auth/invalid-credential" ||
-                                 signInError.code === "auth/wrong-password")
-                            ) {
-                                throw new Error("ACCOUNT_EXISTS_WRONG_PASSWORD");
-                            }
-
-                            throw signInError;
-                        }
-
-                    } else {
-
-                        throw error;
-                    }
-                }
-
+                const result = await createUserWithEmailAndPassword(auth,email,password);
+                const isNewAccount = true;
+                await updateProfile(result.user,{displayName:username});
 
                 let resolvedUsername = username;
 
@@ -13123,7 +13129,7 @@ done: "تەواو",
                                 currentLanguage,
                             createdAt:
                                 Date.now()
-                        }
+                        }, { merge: true }
                     );
 
                 } else {
@@ -13564,6 +13570,7 @@ done: "تەواو",
                         );
                     }
 
+                    if (auth.currentUser?.uid !== user.uid) return;
                     try {
 
                         const profile =
@@ -13576,11 +13583,20 @@ done: "تەواو",
                             );
 
 
-                        const username =
-                            profile.exists()
-                                ? profile.data().username
-                                : t("guest");
+                        if (auth.currentUser?.uid !== user.uid) return;
 
+                        const username =
+                            profile.data()?.username || user.displayName || (user.email ? user.email.split('@')[0] : 'Horizon user');
+
+
+                        if (!profile.exists()) {
+                            await setDoc(doc(db,'users',user.uid), {
+                                username, email:user.email || '', language:currentLanguage, createdAt:Date.now()
+                            }, {merge:true});
+                            if (auth.currentUser?.uid !== user.uid) return;
+                        }
+                        document.getElementById('passwordInput').value='';
+                        document.getElementById('confirmPasswordInput').value='';
 
                         document.getElementById(
                             "settingsUsername"
@@ -13611,6 +13627,7 @@ done: "تەواو",
                         startStepsListener();
 
                     } catch (error) {
+                        if (auth.currentUser?.uid !== user.uid) return;
 
                         console.error(
                             "Profile error:",
