@@ -24256,10 +24256,10 @@ document.documentElement.classList.toggle(
             <div class="aiSettingsGroup ai-horizon-only">
                 <h4>Copilot permissions</h4>
                 <label for="aiPermissionSelect">What can Copilot do?</label>
-                <select id="aiPermissionSelect"><option value="suggest">Suggest only — never offer app changes</option><option value="confirm">Ask me before every change</option><option value="approved">Allow only actions I explicitly enable</option></select>
+                <select id="aiPermissionSelect"><option value="suggest">Suggest only — never offer app changes</option><option value="confirm">Ask me before every change</option><option value="approved">Allow only actions I explicitly enable</option><option value="full">Full access — run supported changes without approval</option></select>
                 <label for="aiRulesInput">Personal rules and boundaries</label>
                 <textarea id="aiRulesInput" maxlength="2000" placeholder="Example: Ask before deleting anything. Keep plans realistic."></textarea>
-                <p class="aiSettingsHint">Task creation can be proposed for your approval. Other app actions are not enabled until their tool and permission checks are implemented.</p>
+                <p class="aiSettingsHint">Full access runs supported changes immediately when you ask. Task creation is currently the only connected app action; editing or deleting other data is not available to Copilot yet.</p>
             </div>
             <div class="aiSettingsGroup ai-horizon-only">
                 <h4>Action history</h4>
@@ -26112,14 +26112,79 @@ document.documentElement.classList.toggle(
         }
         function aiRenderActionProposal(action, anchor) {
             if (!action || !anchor || aiSettings.permission === "suggest") return;
-            const card=document.createElement("div"); card.className="aiActionCard";
-            aiLogAction("Create task: "+action.text,"proposed");
-            const title=document.createElement("strong"); title.textContent="Copilot proposes: create task"; card.appendChild(title);
-            const desc=document.createElement("p"); desc.textContent=action.text+" · "+action.date+(action.time?" at "+action.time:"")+" · "+action.priority+" priority"; card.appendChild(desc);
-            const approve=document.createElement("button"); approve.type="button"; approve.textContent="Approve and add task";
-            const reject=document.createElement("button"); reject.type="button"; reject.className="secondary"; reject.textContent="Reject";
-            approve.addEventListener("click",async()=>{ approve.disabled=true; try { const result=await window.__paBridge?.createAiTask?.(action); if(result && result.ok){desc.textContent="Task added successfully."; approve.remove(); reject.remove(); aiLogAction("Create task: "+action.text,"completed"); const undo=document.createElement("button"); undo.type="button"; undo.className="secondary"; undo.textContent="Undo"; undo.addEventListener("click",async()=>{undo.disabled=true;const undone=await window.__paBridge?.undoAiTask?.(result.id);if(undone){desc.textContent="Task creation undone.";undo.remove();aiLogAction("Undo task: "+action.text,"completed");}else{desc.textContent="Couldn't undo this task.";undo.disabled=false;aiLogAction("Undo task: "+action.text,"failed");}});card.appendChild(undo);}else{desc.textContent="Couldn't add the task. No change was confirmed.";approve.disabled=false;aiLogAction("Create task: "+action.text,"failed");}}catch(e){desc.textContent="Couldn't add the task.";approve.disabled=false;aiLogAction("Create task: "+action.text,"failed");} });
-            reject.addEventListener("click",()=>{card.remove();aiLogAction("Create task: "+action.text,"rejected");}); card.append(approve,reject); anchor.insertAdjacentElement("afterend",card);
+            const card = document.createElement("div");
+            card.className = "aiActionCard";
+            const title = document.createElement("strong");
+            title.textContent = aiSettings.permission === "full" ? "Copilot action" : "Copilot proposes: create task";
+            card.appendChild(title);
+            const desc = document.createElement("p");
+            desc.textContent = action.text + " · " + action.date + (action.time ? " at " + action.time : "") + " · " + action.priority + " priority";
+            card.appendChild(desc);
+            anchor.insertAdjacentElement("afterend", card);
+
+            const addTask = async () => {
+                try {
+                    const result = await window.__paBridge?.createAiTask?.(action);
+                    if (!result || !result.ok) {
+                        desc.textContent = "Couldn't add the task. No change was confirmed.";
+                        aiLogAction("Create task: " + action.text, "failed");
+                        return;
+                    }
+                    desc.textContent = "Task added successfully.";
+                    aiLogAction("Create task: " + action.text, "completed");
+                    const undo = document.createElement("button");
+                    undo.type = "button";
+                    undo.className = "secondary";
+                    undo.textContent = "Undo";
+                    undo.addEventListener("click", async () => {
+                        undo.disabled = true;
+                        const undone = await window.__paBridge?.undoAiTask?.(result.id);
+                        if (undone) {
+                            desc.textContent = "Task creation undone.";
+                            undo.remove();
+                            aiLogAction("Undo task: " + action.text, "completed");
+                        } else {
+                            desc.textContent = "Couldn't undo this task.";
+                            undo.disabled = false;
+                            aiLogAction("Undo task: " + action.text, "failed");
+                        }
+                    });
+                    card.appendChild(undo);
+                } catch (error) {
+                    desc.textContent = "Couldn't add the task.";
+                    aiLogAction("Create task: " + action.text, "failed");
+                }
+            };
+
+            if (aiSettings.permission === "full") {
+                desc.textContent = "Adding task… " + desc.textContent;
+                addTask();
+                return;
+            }
+
+            aiLogAction("Create task: " + action.text, "proposed");
+            const approve = document.createElement("button");
+            approve.type = "button";
+            approve.textContent = "Approve and add task";
+            const reject = document.createElement("button");
+            reject.type = "button";
+            reject.className = "secondary";
+            reject.textContent = "Reject";
+            approve.addEventListener("click", async () => {
+                approve.disabled = true;
+                await addTask();
+                if (desc.textContent === "Task added successfully.") {
+                    approve.remove();
+                    reject.remove();
+                } else {
+                    approve.disabled = false;
+                }
+            });
+            reject.addEventListener("click", () => {
+                card.remove();
+                aiLogAction("Create task: " + action.text, "rejected");
+            });
+            card.append(approve, reject);
         }
 
         /* =====================================================
