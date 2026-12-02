@@ -6161,6 +6161,39 @@ main > #ai.active {
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style>
 
+<style id="horizon-centralized-appearance">
+html{font-size:calc(16px * var(--h-font-scale,1))}
+body{font-family:var(--h-font-family,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","Noto Sans Arabic","Noto Naskh Arabic",Arial,sans-serif)}
+body button,body input,body select,body textarea,body option{font-family:inherit}
+body :where(:not(code):not(pre):not(svg):not([class*="icon"]):not(.emoji)){font-family:var(--h-font-family)!important}
+.hAppearanceCard{display:grid;gap:14px}
+.hAppearanceIntro,.hAppearanceHint{margin:0;color:var(--muted-color,#717782);font-size:.84rem;line-height:1.5}
+.hAppearanceGroup{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--border-color,rgba(128,128,128,.16))}
+.hAppearanceSelect{width:100%;min-height:42px;padding:9px 12px;border:1px solid var(--border-color,rgba(128,128,128,.22));border-radius:12px;background:var(--card-bg,rgba(128,128,128,.05));color:inherit;font:inherit}
+.hAppearancePreview{display:grid;gap:5px;margin-top:4px;padding:14px 15px;border:1px solid color-mix(in srgb,var(--accent,#6485e8) 25%,transparent);border-radius:14px;background:color-mix(in srgb,var(--accent,#6485e8) 7%,var(--card-bg,#fff));line-height:1.5}
+.hAppearancePreview strong{font-size:1.08em}.hAppearancePreview span{font-size:.92em;color:var(--muted-color,#717782)}
+.hAppearanceChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.hAppearanceChoice{display:grid;align-content:start;gap:5px;min-width:0;min-height:68px;padding:11px 10px;text-align:start;border:1px solid var(--border-color,rgba(128,128,128,.2));border-radius:13px;background:var(--card-bg,rgba(128,128,128,.035));color:inherit;cursor:pointer;transition:transform .18s ease,border-color .18s ease,background-color .18s ease}
+.hAppearanceChoice strong{font-size:.9em}.hAppearanceChoice span{font-size:.75em;line-height:1.35;color:var(--muted-color,#717782)}
+.hAppearanceChoice[aria-pressed="true"]{border-color:var(--accent,#6485e8);background:color-mix(in srgb,var(--accent,#6485e8) 12%,var(--card-bg,#fff));box-shadow:0 0 0 1px color-mix(in srgb,var(--accent,#6485e8) 22%,transparent)}
+.hAppearanceChoice:active{transform:scale(.98)}
+html[data-h-motion="minimal"] .motion-bg .motion-orb,html[data-h-motion="minimal"] .emoji{animation:none!important}
+html[data-h-motion="minimal"] .hAppearanceChoice{transition-duration:.1s}
+html[data-h-motion="lively"] .hAppearanceChoice:hover{transform:translateY(-2px)}
+html[data-h-background="solid"] .motion-bg{background:var(--tp-bg,#f5f5f7)!important}
+html.dark[data-h-background="solid"] .motion-bg{background:var(--tp-bg,#101010)!important}
+html[data-h-background="solid"] .motion-orb{display:none!important}
+html[data-h-background="gradient"] .motion-bg{background:linear-gradient(135deg,color-mix(in srgb,var(--accent,#6485e8) 10%,var(--tp-g1,#f7f8fb)),var(--tp-g2,#f0f2f7) 58%,color-mix(in srgb,var(--accent,#6485e8) 12%,var(--tp-g3,#e8ebf2)))!important}
+html.dark[data-h-background="gradient"] .motion-bg{background:linear-gradient(135deg,color-mix(in srgb,var(--accent,#6485e8) 16%,var(--tp-g1,#12151d)),var(--tp-g2,#101218) 58%,color-mix(in srgb,var(--accent,#6485e8) 18%,var(--tp-g3,#1a1e28)))!important}
+html[data-h-background="gradient"] .motion-orb{animation:none!important;opacity:.08!important}
+html[data-h-background="animated"] .motion-bg{background:linear-gradient(125deg,color-mix(in srgb,var(--accent,#6485e8) 13%,var(--tp-g1,#f7f8fb)),var(--tp-g2,#f0f2f7) 48%,color-mix(in srgb,var(--accent,#6485e8) 16%,var(--tp-g3,#e8ebf2)),var(--tp-g1,#f7f8fb))!important;background-size:100% 100%!important}
+html.dark[data-h-background="animated"] .motion-bg{background:linear-gradient(125deg,color-mix(in srgb,var(--accent,#6485e8) 15%,var(--tp-g1,#12151d)),var(--tp-g2,#101218) 48%,color-mix(in srgb,var(--accent,#6485e8) 19%,var(--tp-g3,#1a1e28)),var(--tp-g1,#12151d))!important;background-size:100% 100%!important}
+html[data-h-background="animated"] .motion-orb{animation-duration:32s;opacity:.11}
+html[data-h-bg-paused="true"] .motion-bg,html[data-h-bg-paused="true"] .motion-orb{animation-play-state:paused!important}
+@media(max-width:480px){.hAppearanceChoices{gap:6px}.hAppearanceChoice{min-height:72px;padding:9px 8px}.hAppearanceChoice span{font-size:.7em}}
+@media(prefers-reduced-motion:reduce){html[data-h-background="animated"] .motion-bg,html[data-h-background="animated"] .motion-orb{animation:none!important}html .hAppearanceChoice{transition:none!important}html .hAppearanceChoice:active{transform:none!important}}
+</style>
+
 </head>
 
 <body>
@@ -7717,6 +7750,42 @@ main > #ai.active {
             </div>
 
 
+            <!-- ADVANCED APPEARANCE PERSONALIZATION -->
+            <div class="settings-card hAppearanceCard" id="horizonAppearancePersonalization">
+                <div class="settings-card-title" id="hAppearanceTitle">Appearance personalization</div>
+                <p class="hAppearanceIntro" id="hAppearanceIntro">Tune type, motion, and the background. Changes preview immediately.</p>
+                <div class="hAppearanceGroup">
+                    <label class="setting-label" id="hAppearanceFontLabel" for="hAppearanceFont">Font family</label>
+                    <select id="hAppearanceFont" class="hAppearanceSelect">
+                        <option value="system">System default</option><option value="inter">Inter</option><option value="roboto">Roboto</option><option value="jakarta">Plus Jakarta Sans</option><option value="manrope">Manrope</option>
+                    </select>
+                    <label class="setting-label" id="hAppearanceSizeLabel" for="hAppearanceSize">Text size</label>
+                    <select id="hAppearanceSize" class="hAppearanceSelect">
+                        <option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option><option value="xlarge">Extra large</option>
+                    </select>
+                    <div class="hAppearancePreview" id="hAppearancePreview" aria-live="polite"><strong id="hAppearancePreviewTitle">Horizon, your way</strong><span id="hAppearancePreviewText">Readable text in English, العربية, and کوردی.</span></div>
+                </div>
+                <div class="hAppearanceGroup">
+                    <div class="setting-label" id="hAppearanceMotionLabel">Animation intensity</div>
+                    <p class="hAppearanceHint" id="hAppearanceMotionHint">Choose how much movement Horizon uses.</p>
+                    <div class="hAppearanceChoices" role="group" aria-labelledby="hAppearanceMotionLabel">
+                        <button type="button" class="hAppearanceChoice" data-motion="minimal" aria-pressed="false"><strong>Minimal</strong><span>Quiet and quick</span></button>
+                        <button type="button" class="hAppearanceChoice" data-motion="balanced" aria-pressed="false"><strong>Balanced</strong><span>Smooth and natural</span></button>
+                        <button type="button" class="hAppearanceChoice" data-motion="lively" aria-pressed="false"><strong>Lively</strong><span>More expressive</span></button>
+                    </div>
+                    <p class="hAppearanceHint" id="hAppearanceReducedHint" hidden></p>
+                </div>
+                <div class="hAppearanceGroup">
+                    <div class="setting-label" id="hAppearanceBackgroundLabel">Background</div>
+                    <p class="hAppearanceHint" id="hAppearanceBackgroundHint">Your selected color theme stays in control.</p>
+                    <div class="hAppearanceChoices" role="group" aria-labelledby="hAppearanceBackgroundLabel">
+                        <button type="button" class="hAppearanceChoice" data-background="solid" aria-pressed="false"><strong>Solid</strong><span>Clean and calm</span></button>
+                        <button type="button" class="hAppearanceChoice" data-background="gradient" aria-pressed="false"><strong>Gradient</strong><span>Soft color depth</span></button>
+                        <button type="button" class="hAppearanceChoice" data-background="animated" aria-pressed="false"><strong>Animated</strong><span>Subtle ambient motion</span></button>
+                    </div>
+                </div>
+            </div>
+
             <!-- HAPTIC FEEDBACK -->
 
             <div class="settings-card">
@@ -8490,6 +8559,7 @@ main > #ai.active {
             "dailykrd_theme",
             "dailykrd_accent",
             "dailykrd_iconset",
+            "dailykrd_appearance_prefs_v1",
             "dailykrd_language",
             "dailykrd_lat",
             "dailykrd_lng",
@@ -9316,6 +9386,11 @@ main > #ai.active {
 
                     loadAppearancePrefs();
 
+                    return;
+                }
+
+                if (key === "dailykrd_appearance_prefs_v1") {
+                    window.HorizonAppearance?.apply(rawStorageRead(key));
                     return;
                 }
 
@@ -30271,13 +30346,13 @@ document.getElementById("dashboardLayoutRename").textContent=t("rename");
   const root=document.documentElement;
   const motionKey='horizon_motion_intensity';
   const translations={
-    en:{study:'Study',prayer:'Prayer',calendar:'Calendar',motion:'Animation intensity',motionHint:'Choose how lively Horizon feels.',reduced:'Reduced',balanced:'Balanced',expressive:'Expressive'},
-    ku:{study:'خوێندن',prayer:'نوێژ',calendar:'ڕۆژژمێر',motion:'ئاستی جووڵە',motionHint:'ئاستی جووڵەی هۆرایزۆن هەڵبژێرە.',reduced:'کەم',balanced:'هاوسەنگ',expressive:'زیاتر'},
-    ar:{study:'الدراسة',prayer:'الصلاة',calendar:'التقويم',motion:'مستوى الحركة',motionHint:'اختر مقدار الحركة في Horizon.',reduced:'مخفّف',balanced:'متوازن',expressive:'حيوي'}
+    en:{study:'Study',prayer:'Prayer',calendar:'Calendar',motion:'Animation intensity',motionHint:'Choose how lively Horizon feels.',reduced:'Minimal',balanced:'Balanced',expressive:'Lively'},
+    ku:{study:'خوێندن',prayer:'نوێژ',calendar:'ڕۆژژمێر',motion:'ئاستی جووڵە',motionHint:'ئاستی جووڵەی هۆرایزۆن هەڵبژێرە.',reduced:'کەمترین',balanced:'هاوسەنگ',expressive:'زیندوو'},
+    ar:{study:'الدراسة',prayer:'الصلاة',calendar:'التقويم',motion:'مستوى الحركة',motionHint:'اختر مقدار الحركة في Horizon.',reduced:'الحد الأدنى',balanced:'متوازن',expressive:'حيوي'}
   };
   function lang(){const v=(localStorage.getItem('dailykrd_language')||root.lang||'en').toLowerCase();return v.startsWith('ku')||v==='kr'?'ku':v.startsWith('ar')?'ar':'en';}
   function words(){return translations[lang()]||translations.en;}
-  function applyMotion(value){const safe=['reduced','balanced','expressive'].includes(value)?value:'balanced';root.dataset.horizonMotion=safe;try{localStorage.setItem(motionKey,safe);}catch(_){} }
+  function applyMotion(value){const safe=['reduced','balanced','expressive'].includes(value)?value:'balanced';root.dataset.horizonMotion=safe;try{localStorage.setItem(motionKey,safe);}catch(_){};window.HorizonAppearance?.update({animations:{intensity:safe==='reduced'?'minimal':safe==='expressive'?'lively':'balanced'}}); }
   let saved='balanced';try{saved=localStorage.getItem(motionKey)||'balanced';}catch(_){}applyMotion(saved);
   function init(){
     const header=document.querySelector('#tasks .dashboard-header');
@@ -30367,6 +30442,59 @@ document.getElementById("dashboardLayoutRename").textContent=t("rename");
  const viewport=window.visualViewport;if(!viewport)return;
  const sync=()=>{document.documentElement.style.setProperty('--horizon-vv-height',viewport.height+'px');document.documentElement.style.setProperty('--horizon-vv-top',viewport.offsetTop+'px');};
  viewport.addEventListener('resize',sync);viewport.addEventListener('scroll',sync);document.getElementById('aiInput')?.addEventListener('focus',sync);sync();
+})();
+</script>
+
+<script id="horizon-appearance-preferences">
+(function(){
+ 'use strict';
+ const root=document.documentElement,key='dailykrd_appearance_prefs_v1';
+ const fontStacks={
+  system:'-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","Noto Sans Arabic","Noto Naskh Arabic",Arial,sans-serif',
+  inter:'Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans Arabic","Noto Naskh Arabic",Arial,sans-serif',
+  roboto:'Roboto,"Noto Sans Arabic","Noto Naskh Arabic",Arial,sans-serif',
+  jakarta:'"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans Arabic","Noto Naskh Arabic",Arial,sans-serif',
+  manrope:'Manrope,-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans Arabic","Noto Naskh Arabic",Arial,sans-serif'
+ };
+ const scaleMap={small:.94,medium:1,large:1.08,xlarge:1.16};
+ const strings={
+  en:{title:'Appearance personalization',intro:'Tune type, motion, and the background. Changes preview immediately.',font:'Font family',size:'Text size',system:'System default',small:'Small',medium:'Medium',large:'Large',xlarge:'Extra large',previewTitle:'Horizon, your way',previewText:'Readable text in English, العربية, and کوردی.',motion:'Animation intensity',motionHint:'Choose how much movement Horizon uses.',minimalName:'Minimal',balancedName:'Balanced',livelyName:'Lively',minimal:'Quiet and quick',balanced:'Smooth and natural',lively:'More expressive',background:'Background',backgroundHint:'Your selected color theme stays in control.',solidName:'Solid',gradientName:'Gradient',animatedName:'Animated',solid:'Clean and calm',gradient:'Soft color depth',animated:'Subtle ambient motion',reduced:'Your device prefers reduced motion, so decorative motion stays minimized.'},
+  ku:{title:'ڕێکخستنی دەرکەوتنی هۆرایزۆن',intro:'فۆنت، جووڵە و پاشبنەما بگونجێنە. گۆڕانکارییەکان دەستبەجێ پیشان دەدرێن.',font:'جۆری فۆنت',size:'قەبارەی دەق',system:'بنەمای سیستەم',small:'بچووک',medium:'مامناوەند',large:'گەورە',xlarge:'زۆر گەورە',previewTitle:'هۆرایزۆن بە شێوەی تۆ',previewText:'دەقی خوێندراو بە ئینگلیزی، عەرەبی و کوردی.',motion:'ئاستی جووڵە',motionHint:'ڕادەی جووڵەی هۆرایزۆن هەڵبژێرە.',minimalName:'کەمترین',balancedName:'هاوسەنگ',livelyName:'زیندوو',minimal:'هێواش و خێرا',balanced:'نەرم و سروشتی',lively:'جووڵەی زیاتر',background:'پاشبنەما',backgroundHint:'ڕەنگی تەوەری هەڵبژێردراوت دەمێنێتەوە.',solidName:'پاک',gradientName:'ڕەنگی نەرم',animatedName:'جووڵەدار',solid:'پاک و ئارام',gradient:'ڕەنگی نەرم',animated:'جووڵەی نەرم',reduced:'ئامێرەکەت جووڵەی کەم پێشنیار دەکات؛ جووڵەی دیکۆری کەم دەکرێتەوە.'},
+  ar:{title:'تخصيص مظهر هورايزن',intro:'غيّر الخط والحركة والخلفية. تظهر التغييرات فورًا.',font:'نوع الخط',size:'حجم النص',system:'افتراضي النظام',small:'صغير',medium:'متوسط',large:'كبير',xlarge:'كبير جدًا',previewTitle:'هورايزن على طريقتك',previewText:'نص واضح بالإنجليزية والعربية والكردية.',motion:'مستوى الحركة',motionHint:'اختر مقدار الحركة في هورايزن.',minimalName:'الحد الأدنى',balancedName:'متوازن',livelyName:'حيوي',minimal:'هادئ وسريع',balanced:'سلس وطبيعي',lively:'حركة أكثر',background:'الخلفية',backgroundHint:'يبقى لون السمة التي اخترتها كما هو.',solidName:'ثابتة',gradientName:'متدرجة',animatedName:'متحركة',solid:'هادئة وبسيطة',gradient:'تدرج لوني ناعم',animated:'حركة خلفية لطيفة',reduced:'يفضل جهازك تقليل الحركة، لذلك تبقى حركة الخلفية محدودة.'}
+ };
+ function language(){const v=(localStorage.getItem('dailykrd_language')||root.lang||'en').toLowerCase();return v.startsWith('ku')||v==='kr'?'ku':v.startsWith('ar')?'ar':'en';}
+ function translate(){const t=strings[language()];const text=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
+  text('hAppearanceTitle',t.title);text('hAppearanceIntro',t.intro);text('hAppearanceFontLabel',t.font);text('hAppearanceSizeLabel',t.size);text('hAppearanceMotionLabel',t.motion);text('hAppearanceMotionHint',t.motionHint);text('hAppearanceBackgroundLabel',t.background);text('hAppearanceBackgroundHint',t.backgroundHint);text('hAppearanceReducedHint',reduced.matches?t.reduced:'');text('hAppearancePreviewTitle',t.previewTitle);text('hAppearancePreviewText',t.previewText);
+  const fontLabels={system:t.system,inter:'Inter',roboto:'Roboto',jakarta:'Plus Jakarta Sans',manrope:'Manrope'};if(fontSelect)Array.from(fontSelect.options).forEach(o=>o.textContent=fontLabels[o.value]);
+  if(sizeSelect)Array.from(sizeSelect.options).forEach(o=>o.textContent=t[o.value]);
+  document.querySelectorAll('[data-motion]').forEach(b=>{const k=b.dataset.motion;const strong=b.querySelector('strong'),span=b.querySelector('span');if(strong)strong.textContent=t[k+'Name'];if(span)span.textContent=t[k];});
+  document.querySelectorAll('[data-background]').forEach(b=>{const k=b.dataset.background;const strong=b.querySelector('strong'),span=b.querySelector('span');if(strong)strong.textContent=t[k+'Name'];if(span)span.textContent=t[k];});
+ }
+
+ const oldMotion=(()=>{try{return localStorage.getItem('horizon_motion_intensity')}catch(_){return null}})();
+ function normalize(raw){let p={};try{p=typeof raw==='string'?JSON.parse(raw||'{}'):(raw||{});}catch(_){}
+  const a=p.appearance||p;
+  return {typography:{fontFamily:Object.prototype.hasOwnProperty.call(fontStacks,a.typography?.fontFamily)?a.typography.fontFamily:'system',fontSize:Object.prototype.hasOwnProperty.call(scaleMap,a.typography?.fontSize)?a.typography.fontSize:'medium'},animations:{intensity:['minimal','balanced','lively'].includes(a.animations?.intensity)?a.animations.intensity:(oldMotion==='reduced'?'minimal':oldMotion==='expressive'?'lively':'balanced')},background:{mode:['solid','gradient','animated'].includes(a.background?.mode)?a.background.mode:'gradient'}};
+ }
+ let prefs=normalize((()=>{try{return localStorage.getItem(key)}catch(_){return null}})());
+ const fontSelect=document.getElementById('hAppearanceFont'),sizeSelect=document.getElementById('hAppearanceSize'),preview=document.getElementById('hAppearancePreview'),reducedHint=document.getElementById('hAppearanceReducedHint');
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ function apply(raw){prefs=normalize(raw);root.dataset.hFont=prefs.typography.fontFamily;root.dataset.hFontSize=prefs.typography.fontSize;root.style.setProperty('--h-font-family',fontStacks[prefs.typography.fontFamily]);root.style.setProperty('--h-font-scale',scaleMap[prefs.typography.fontSize]);root.dataset.hMotion=prefs.animations.intensity;root.dataset.horizonMotion=prefs.animations.intensity==='minimal'?'reduced':prefs.animations.intensity==='lively'?'expressive':'balanced';root.dataset.hBackground=prefs.background.mode;
+  if(fontSelect)fontSelect.value=prefs.typography.fontFamily;if(sizeSelect)sizeSelect.value=prefs.typography.fontSize;
+  document.querySelectorAll('[data-motion]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.motion===prefs.animations.intensity)));
+  document.querySelectorAll('[data-background]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.background===prefs.background.mode)));
+  if(preview){preview.style.fontFamily=fontStacks[prefs.typography.fontFamily];preview.style.fontSize=(scaleMap[prefs.typography.fontSize]*16)+'px';}
+  if(reducedHint)reducedHint.hidden=!reduced.matches;translate();
+ }
+ function update(part){prefs=normalize({...prefs,...part,typography:{...prefs.typography,...part.typography},animations:{...prefs.animations,...part.animations},background:{...prefs.background,...part.background}});apply(prefs);try{localStorage.setItem(key,JSON.stringify(prefs));}catch(error){console.warn('Could not save appearance settings:',error);}}
+ window.HorizonAppearance={apply,update,get:()=>JSON.parse(JSON.stringify(prefs))};
+ fontSelect?.addEventListener('change',()=>update({typography:{fontFamily:fontSelect.value}}));sizeSelect?.addEventListener('change',()=>update({typography:{fontSize:sizeSelect.value}}));
+ document.querySelectorAll('[data-motion]').forEach(b=>b.addEventListener('click',()=>update({animations:{intensity:b.dataset.motion}})));
+ document.querySelectorAll('[data-background]').forEach(b=>b.addEventListener('click',()=>update({background:{mode:b.dataset.background}})));
+ if(reduced.addEventListener)reduced.addEventListener('change',()=>apply(prefs));else reduced.addListener?.(()=>apply(prefs));
+ new MutationObserver(translate).observe(root,{attributes:true,attributeFilter:['lang','dir']});
+ document.addEventListener('visibilitychange',()=>{root.dataset.hBgPaused=String(document.hidden);});
+ apply(prefs);
 })();
 </script>
 
