@@ -6151,7 +6151,16 @@ main > #ai.active {
 #aiChatSelectionToolbar button:disabled { opacity:.45; cursor:default; }
 #aiDeleteSelectedChatsBtn { color:#dc4545 !important; }
 .ai-chat-item > input[type="checkbox"] { flex:0 0 18px; width:18px; height:18px; margin:0 6px; cursor:pointer; }
-</style></head>
+</style>
+<style id="horizon-mobile-performance">
+@media(max-width:760px){
+ html,body,*{scrollbar-width:none!important;-ms-overflow-style:none!important}
+ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+ .section:not(.active){content-visibility:auto;contain-intrinsic-size:auto 720px}
+}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
 
 <body>
 
