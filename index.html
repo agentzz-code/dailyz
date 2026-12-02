@@ -27626,7 +27626,7 @@ document.documentElement.classList.toggle(
             inline.id = "horizonLiveInline";
             inline.hidden = true;
             inline.dataset.state = "idle";
-            inline.innerHTML = `<span class="hLiveBubble" aria-hidden="true"></span><span class="hLiveInlineText" id="horizonLiveInlineStatus" role="status" aria-live="polite">Live is off</span><button type="button" id="horizonLiveMute" disabled>Mute</button><button type="button" id="horizonLiveEnd" class="end" aria-label="End live conversation" title="End live conversation" disabled>×</button>`;
+            inline.innerHTML = `<span class="hLiveBubble" aria-hidden="true"></span><span class="hLiveInlineText" id="horizonLiveInlineStatus" role="status" aria-live="polite">Live is off</span><button type="button" id="horizonLiveMute" aria-label="Mute microphone" aria-pressed="false" title="Mute microphone" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/><path class="hLiveMicSlash" d="M3 3l18 18"/></svg></button><button type="button" id="horizonLiveEnd" class="end" aria-label="End live conversation" title="End live conversation" disabled>×</button>`;
             const aiInput = document.querySelector("#ai .aiInput");
             if (aiInput) aiInput.parentElement.insertBefore(inline, aiInput);
 
@@ -27751,6 +27751,7 @@ document.documentElement.classList.toggle(
             function setControls(connected) {
                 // Keep progress and recoverable error messages visible while connecting.
                 inline.hidden = !live;
+                if(!live){$("horizonLiveMute").setAttribute("aria-pressed","false");$("horizonLiveMute").setAttribute("aria-label","Mute microphone");}
                 $("horizonLiveEnd").disabled = !connected;
                 $("horizonLiveMute").disabled = !connected;
                 liveBtn.classList.toggle("is-live", connected);
@@ -27774,11 +27775,14 @@ document.documentElement.classList.toggle(
                     if(!navigator.mediaDevices?.getUserMedia||!window.WebSocket)throw new Error("Live voice requires a supported browser and microphone permission.");
                     if(typeof window.__horizonGetFirebaseIdToken!=="function")throw new Error("Horizon sign-in is required to start a protected Live session.");
                     this.mode=modeSelect?.value||"live";this.voice=voiceSelect?.value||"Kore";this.closing=false;
-                    status("Requesting secure session…");
+                    status("Starting microphone and secure session…");
+                    const audioReady=this.startAudio().then(()=>null,error=>error);
                     const idToken=await window.__horizonGetFirebaseIdToken();
+                    if(this.closing)return;
                     const aiConfig={tone:aiSettings.tone,detail:aiSettings.detail,memory:[aiSettings.memory,aiBuildCrossChatContext()].filter(Boolean).join("\n\n").slice(0,3000),permission:aiSettings.permission,rules:aiSettings.rules,context:aiBuildContext()};
                     const response=await fetch(AI_ENDPOINT.replace(/\/+$/,"")+"/voice-token",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+idToken},body:JSON.stringify({aiConfig,voice:this.voice})});
                     const tokenData=await response.json().catch(()=>({}));
+                    if(this.closing)return;
                     if(!response.ok||!tokenData.token)throw new Error(tokenData.message||"Could not create a secure Gemini Live session.");
                     const model=tokenData.model||tokenData.sessionConfig?.model;
                     if(!model||typeof model!=="string")throw new Error("The voice service did not return a Live model.");
@@ -27795,7 +27799,7 @@ document.documentElement.classList.toggle(
                         ws.onclose=event=>{if(!settled)fail(new Error("Gemini Live closed before setup completed (code "+event.code+")"+(event.reason?": "+event.reason:".")));else if(!this.closing){this.connected=false;this.ready=false;this.stopAudio();setControls(false);status("Live connection ended.");commitPartialLiveTurn();}};
                     });
                     if(this.closing)return;
-                    await this.startAudio();if(this.closing)return;
+                    const audioError=await audioReady;if(audioError)throw audioError;if(this.closing)return;
                     setControls(true);status(this.mode==="ptt"?"Connected — hold the chat button to talk.":"Listening — speak naturally.","listening");
                     if(this.mode==="ptt")this.stopCapture();
                 }
@@ -27809,10 +27813,11 @@ document.documentElement.classList.toggle(
                     else if(parts.length)status("Horizon is speaking…","speaking");
                 }
                 async startAudio(){
+                    const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)throw new Error("Web Audio is not supported in this browser.");this.audioContext=new Ctx({latencyHint:"interactive"});this.audioContext.resume().catch(()=>{});
                     const selectedMic=micSelect?.value||"";const constraints={channelCount:{ideal:1},echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true}};if(selectedMic)constraints.deviceId={ideal:selectedMic};
                     try{this.stream=await navigator.mediaDevices.getUserMedia({audio:constraints});}catch(error){if(selectedMic&&["NotFoundError","OverconstrainedError","NotReadableError"].includes(error?.name)){if(micSelect)micSelect.value="";try{localStorage.removeItem(LIVE_MIC_KEY);}catch(_){}this.stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:{ideal:1},echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true}}});}else throw error;}
                     if(this.closing){this.stream.getTracks().forEach(track=>track.stop());this.stream=null;return;}
-                    await refreshMics();const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)throw new Error("Web Audio is not supported in this browser.");this.audioContext=new Ctx({latencyHint:"interactive"});await this.audioContext.resume();this.source=this.audioContext.createMediaStreamSource(this.stream);this.processor=this.audioContext.createScriptProcessor(4096,1,1);this.silentGain=this.audioContext.createGain();this.silentGain.gain.value=0;
+                    refreshMics();await this.audioContext.resume();if(this.closing)return;this.source=this.audioContext.createMediaStreamSource(this.stream);this.processor=this.audioContext.createScriptProcessor(4096,1,1);this.silentGain=this.audioContext.createGain();this.silentGain.gain.value=0;
                     this.processor.onaudioprocess=e=>{if(!this.connected||!this.ready||this.muted||!this.capturing||this.ws?.readyState!==WebSocket.OPEN)return;const pcm=floatToPcm16(resampleTo16k(e.inputBuffer.getChannelData(0),this.audioContext.sampleRate));this.send({realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:base64FromBytes(pcm)}}});};
                     this.source.connect(this.processor);this.processor.connect(this.silentGain);this.silentGain.connect(this.audioContext.destination);this.capturing=this.mode==="live";this.startVisualizer();
                 }
@@ -27865,7 +27870,7 @@ document.documentElement.classList.toggle(
 
             liveBtn.addEventListener("click",()=>{if(live?.mode==="ptt")return;if(live)endLive();else startLive();});
             $("horizonLiveEnd")?.addEventListener("click",endLive);
-            $("horizonLiveMute")?.addEventListener("click",()=>{if(!live)return;live.muted=!live.muted;$("horizonLiveMute").textContent=live.muted?"Unmute":"Mute";});
+            $("horizonLiveMute")?.addEventListener("click",()=>{if(!live)return;live.muted=!live.muted;const button=$("horizonLiveMute");button.setAttribute("aria-pressed",String(live.muted));button.setAttribute("aria-label",live.muted?"Unmute microphone":"Mute microphone");button.title=button.getAttribute("aria-label");});
             $("horizonLiveSettingsVoice")?.addEventListener("change",()=>{try{localStorage.setItem(LIVE_VOICE_KEY,voiceSelect.value);}catch(_){} });
             $("horizonLiveSettingsMode")?.addEventListener("change",()=>{try{localStorage.setItem(LIVE_MODE_KEY,modeSelect.value);}catch(_){} });
             $("horizonLiveSettingsMic")?.addEventListener("change",()=>{try{localStorage.setItem(LIVE_MIC_KEY,micSelect.value);}catch(_){} });
@@ -30228,6 +30233,24 @@ document.getElementById("dashboardLayoutRename").textContent=t("rename");
 })();
 </script>
 
+<style>
+#horizonLiveMute svg{display:block;margin:auto}
+#horizonLiveMute .hLiveMicSlash{display:none}
+#horizonLiveMute[aria-pressed="true"] .hLiveMicSlash{display:block}
+#horizonLiveMute[aria-pressed="true"]{color:#ffafb7!important}
+@supports (-webkit-touch-callout:none){
+ body:has(#aiInput:focus) #ai,body:has(#aiInput:focus) #aiBox,body:has(#aiInput:focus) #aiWorkspace,body:has(#aiInput:focus) .ai-main,body:has(#aiInput:focus) .aiInput{transform:none!important;perspective:none!important;filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;transition:none!important;animation:none!important;will-change:auto!important}
+ #ai.active .aiInput input#aiInput{font-size:16px!important;line-height:normal!important;height:42px!important;padding:10px 5px!important;box-sizing:border-box!important;transform:none!important}
+ body:has(#aiInput:focus) #ai.active{position:fixed!important;top:var(--horizon-vv-top,0px)!important;height:var(--horizon-vv-height,100dvh)!important;bottom:auto!important;overflow:hidden!important}
+}
+</style>
+<script>
+(function(){
+ const viewport=window.visualViewport;if(!viewport)return;
+ const sync=()=>{document.documentElement.style.setProperty('--horizon-vv-height',viewport.height+'px');document.documentElement.style.setProperty('--horizon-vv-top',viewport.offsetTop+'px');};
+ viewport.addEventListener('resize',sync);viewport.addEventListener('scroll',sync);document.getElementById('aiInput')?.addEventListener('focus',sync);sync();
+})();
+</script>
 </body>
 </html>
 
