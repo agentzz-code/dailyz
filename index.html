@@ -27603,17 +27603,17 @@ document.documentElement.classList.toggle(
               #aiSettingsModal .hLiveSettingsHint{margin:4px 0 10px;color:var(--ai-muted,#999);font:12px/1.45 system-ui}
               #aiSettingsModal #horizonLiveSettingsWake{width:18px;height:18px;vertical-align:middle;margin-right:8px}
               #aiLiveBtn.is-live{color:#ed6875!important;background:#ed687522!important}
-              #horizonLiveInline{position:relative;display:flex;flex-wrap:wrap;justify-content:center;gap:18px;padding:24px 20px 14px;flex-shrink:0;background:radial-gradient(ellipse at 50% 100%,#1c3581 0%,#101a42 65%,#0a122b 100%);border:1px solid #819cff26;border-radius:26px;isolation:isolate}
+              #horizonLiveInline{position:relative;display:flex;flex-wrap:wrap;justify-content:center;gap:12px;padding:14px 16px 10px;flex-shrink:0;background:radial-gradient(ellipse at 50% 100%,#1c3581 0%,#101a42 65%,#0a122b 100%);border:1px solid #819cff26;border-radius:26px;isolation:isolate}
               #horizonLiveInline .hLiveDot{display:none}
-              #horizonLiveInline .hLiveBubble{--level:0;position:relative;order:0;width:clamp(130px,30vw,240px);height:100px;border-radius:100px;overflow:hidden;background:linear-gradient(#020308 28%,#071328 58%,#2459d6 84%,#6ab7ff);box-shadow:0 12px 40px #2864ff30;transform:scale(calc(1 + var(--level)*.09),calc(1 + var(--level)*.22));will-change:transform;transition:box-shadow .2s}
+              #horizonLiveInline .hLiveBubble{--level:0;position:relative;order:0;width:clamp(110px,24vw,170px);height:64px;border-radius:100px;overflow:hidden;background:linear-gradient(#020308 28%,#071328 58%,#2459d6 84%,#6ab7ff);box-shadow:0 12px 40px #2864ff30;transform:scale(calc(1 + var(--level)*.09),calc(1 + var(--level)*.22));will-change:transform;transition:box-shadow .2s}
               #horizonLiveInline .hLiveBubble::after{content:"";position:absolute;inset:45% -15% -65%;border-radius:50%;background:radial-gradient(ellipse,#76ceff 0%,#397aff 35%,transparent 68%);filter:blur(12px);transform:translateY(calc(var(--level)*-36px)) scaleX(calc(1 + var(--level)*.3));opacity:calc(.5 + var(--level)*.5)}
               #horizonLiveInline[data-audio="output"] .hLiveBubble{box-shadow:0 8px 45px #628eff65}
-              #horizonLiveInline button{order:1;width:56px;height:56px;padding:0;border-radius:50%;border:1px solid #bfceff50;background:#162041;color:#eef4ff;flex:0 0 56px;font-size:12px}
+              #horizonLiveInline button{order:1;width:44px;height:44px;padding:0;border-radius:50%;border:1px solid #bfceff50;background:#162041;color:#eef4ff;flex:0 0 44px;font-size:11px}
               #horizonLiveInline button.end{order:2;background:#162041;border-color:#bfceff50;font-size:28px}
               #horizonLiveInline button:disabled{opacity:.4;cursor:default}
               #horizonLiveInline button:focus-visible{outline:2px solid #9edbff;outline-offset:4px}
               #horizonLiveInline .hLiveInlineText{order:3;flex:0 0 100%;text-align:center;color:#cedbff;font-size:12px;margin-top:4px}
-              @media(max-width:420px){#horizonLiveInline{gap:12px;padding:20px 10px 12px}#horizonLiveInline .hLiveBubble{width:130px;height:80px}#horizonLiveInline button{width:46px;height:46px;flex-basis:46px}}
+              @media(max-width:420px){#horizonLiveInline{gap:10px;padding:12px 10px 8px}#horizonLiveInline .hLiveBubble{width:110px;height:56px}#horizonLiveInline button{width:44px;height:44px;flex-basis:44px}}
               @media(prefers-reduced-motion:reduce){#horizonLiveInline .hLiveBubble{transform:none;will-change:auto}#horizonLiveInline .hLiveBubble::after{transform:none;filter:blur(12px)}}
               .ai-message.hLiveCaption{white-space:pre-wrap}
               .user-message.hLiveCaption{white-space:pre-wrap}
