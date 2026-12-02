@@ -7264,7 +7264,7 @@ html[data-h-bg-paused="true"] .motion-bg,html[data-h-bg-paused="true"] .motion-o
                     <label for="flashcardAiMode" style="display:block;font-size:13px;margin-bottom:5px;">Quiz interaction format</label>
                     <select id="flashcardAiMode" style="width:100%;box-sizing:border-box;margin-bottom:12px;padding:10px;border-radius:10px;"><option value="auto" selected>Automatic — mixed quiz</option><option value="custom">Custom — choose available study modes</option></select>
                     <div id="flashcardAiCustomTypes" style="display:none;margin-bottom:12px;font-size:13px;gap:10px;flex-wrap:wrap;"><label><input type="checkbox" value="multiple" checked> Multiple choice</label><label><input type="checkbox" value="classic" checked> Classic</label><label><input type="checkbox" value="matching" checked> Matching</label><label><input type="checkbox" value="truefalse" checked> True/false</label><label><input type="checkbox" value="blank" checked> Fill in blank</label></div>
-                    <label for="flashcardAiCount" style="display:block;font-size:13px;margin-bottom:5px;">Questions per source file</label>
+                    <label for="flashcardAiCount" style="display:block;font-size:13px;margin-bottom:5px;">Total questions</label>
                     <select id="flashcardAiCount" style="width:100%;box-sizing:border-box;margin-bottom:12px;padding:10px;border-radius:10px;"><option value="4">4 — Quick review</option><option value="6" selected>6 — Balanced</option><option value="10">10 — Detailed</option></select>
                     <div id="flashcardAiStatus" role="status" aria-live="polite" style="font-size:13px;margin:8px 0;white-space:pre-wrap;"></div>
                     <label for="flashcardAiPreview" id="flashcardAiPreviewLabel" style="display:none;font-size:13px;margin:10px 0 5px;">Review/edit generated questions (JSON)</label>
@@ -22097,6 +22097,12 @@ document.documentElement.classList.toggle(
             return window.JSZip;
         }
 
+        async function flashcardAiEnsureOcr() {
+            if (window.Tesseract) return window.Tesseract;
+            await flashcardAiLoadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js", () => !!window.Tesseract);
+            return window.Tesseract;
+        }
+
         function flashcardAiFileKind(file) {
             const name = String(file && file.name || "").toLowerCase();
             if (file && file.type && file.type.startsWith("image/")) return "image";
@@ -22154,22 +22160,57 @@ document.documentElement.classList.toggle(
                 const text = lines.join("").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
                 if (text) sections.push("[PDF page " + pageNo + "]\n" + text);
             }
-            if (!sections.length) throw new Error("No selectable text was found in " + file.name + ". It may be a scanned PDF; try uploading page photos instead.");
-            return { text: sections.join("\n\n"), note: pdf.numPages > pageLimit ? "Only the first " + pageLimit + " of " + pdf.numPages + " pages were read." : "" };
+            let note = pdf.numPages > pageLimit ? "Only the first " + pageLimit + " of " + pdf.numPages + " pages were read." : "";
+            if (!sections.length) {
+                const tesseract = await flashcardAiEnsureOcr();
+                const ocrLimit = Math.min(pageLimit, 8);
+                for (let pageNo = 1; pageNo <= ocrLimit; pageNo++) {
+                    flashcardAiStatus.textContent = "Reading scanned PDF · OCR page " + pageNo + " of " + ocrLimit + "…";
+                    const page = await pdf.getPage(pageNo);
+                    const viewport = page.getViewport({ scale: 1.35 });
+                    const canvas = document.createElement("canvas");
+                    canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+                    await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+                    const result = await tesseract.recognize(canvas, "eng");
+                    const text = String(result.data?.text || "").trim();
+                    if (text) sections.push("[PDF page " + pageNo + " OCR]\n" + text);
+                    canvas.width = 0; canvas.height = 0;
+                }
+                if (pdf.numPages > ocrLimit) note += (note ? " " : "") + "Scanned PDF OCR read only the first " + ocrLimit + " pages.";
+            }
+            if (!sections.length) throw new Error("No readable text was found in " + file.name + ". The scan may be too faint or use an unsupported language; try clearer page photos.");
+            return { text: sections.join("\n\n"), note };
         }
 
         async function flashcardAiExtractPptx(file) {
             const JSZip = await flashcardAiEnsureJSZip();
-            const zip = await JSZip.loadAsync(await file.arrayBuffer());
+            const zip = await JSZip.loadAsync(await file.arrayBuffer(), { checkCRC32: true });
             const entries = Object.values(zip.files).filter(entry => !entry.dir);
-            const expandedBytes = entries.reduce((sum, entry) => sum + Number(entry._data && entry._data.uncompressedSize || 0), 0);
-            if (entries.length > 2500 || expandedBytes > 80 * 1024 * 1024) throw new Error("This PowerPoint expands to an unusually large archive. Please use a smaller presentation.");
-            const slidePaths = Object.keys(zip.files).filter(path => /^ppt\/slides\/slide\d+\.xml$/i.test(path)).sort((a, b) => {
-                const na = Number((a.match(/slide(\d+)/i) || [])[1] || 0);
-                const nb = Number((b.match(/slide(\d+)/i) || [])[1] || 0);
-                return na - nb;
-            });
-            if (!slidePaths.length) throw new Error("No readable slides were found in " + file.name + ". Make sure it is a .pptx presentation.");
+            let expandedBytes = 0;
+            for (const entry of entries) {
+                expandedBytes += Number(entry._data && entry._data.uncompressedSize || 0);
+                if (expandedBytes > 80 * 1024 * 1024) throw new Error("This PowerPoint expands to an unusually large archive. Please use a smaller presentation.");
+            }
+            if (entries.length > 2500) throw new Error("This PowerPoint contains too many embedded files to read safely.");
+            const allPaths = Object.keys(zip.files);
+            const slideFiles = allPaths.filter(path => /^ppt\/slides\/slide\d+\.xml$/i.test(path));
+            if (!slideFiles.length) throw new Error("No readable slides were found in " + file.name + ". Make sure it is a .pptx presentation.");
+            // Use presentation.xml's relationship order: slide numbers in filenames
+            // do not necessarily match the order shown in PowerPoint.
+            let slidePaths = slideFiles;
+            try {
+                const parser = new DOMParser();
+                const pres = parser.parseFromString(await zip.file("ppt/presentation.xml").async("string"), "application/xml");
+                const rels = parser.parseFromString(await zip.file("ppt/_rels/presentation.xml.rels").async("string"), "application/xml");
+                const targets = new Map(Array.from(rels.getElementsByTagName("Relationship")).map(r => [r.getAttribute("Id"), r.getAttribute("Target")]));
+                const ordered = Array.from(pres.getElementsByTagName("p:sldId")).map(slide => {
+                    const target = targets.get(slide.getAttribute("r:id"));
+                    if (!target) return null;
+                    const normalized = new URL(target, "https://ppt.local/ppt/").pathname.replace(/^\//, "");
+                    return normalized;
+                }).filter(path => path && zip.file(path));
+                if (ordered.length) slidePaths = ordered;
+            } catch (error) { console.warn("Could not read PowerPoint slide order; falling back to slide filenames.", error); }
             const slideLimit = Math.min(slidePaths.length, 50);
             const sections = [];
             for (let i = 0; i < slideLimit; i++) {
@@ -22178,10 +22219,11 @@ document.documentElement.classList.toggle(
                 const docXml = new DOMParser().parseFromString(xml, "application/xml");
                 if (docXml.querySelector("parsererror")) continue;
                 const textRuns = Array.from(docXml.getElementsByTagName("a:t")).map(node => node.textContent || "");
-                const text = textRuns.join(" ").replace(/\s+/g, " ").trim();
-                if (text) sections.push("[Slide " + (i + 1) + "]\n" + text);
+                const altText = Array.from(docXml.getElementsByTagName("p:cNvPr")).flatMap(node => [node.getAttribute("title"), node.getAttribute("descr")]).filter(Boolean);
+                const text = [...textRuns, ...altText].join(" ").replace(/\s+/g, " ").trim();
+                if (text) sections.push("[PPTX slide " + (i + 1) + "]\n" + text);
             }
-            if (!sections.length) throw new Error("No readable text was found in " + file.name + ". This presentation may contain only images or shapes without text.");
+            if (!sections.length) throw new Error("No readable text or image descriptions were found in " + file.name + ". This deck may be image-only; upload screenshots of the important slides.");
             return { text: sections.join("\n\n"), note: slidePaths.length > slideLimit ? "Only the first " + slideLimit + " of " + slidePaths.length + " slides were read." : "" };
         }
 
@@ -22411,6 +22453,7 @@ document.documentElement.classList.toggle(
             const incoming = Array.from(files || []);
             if (!incoming.length) return "Choose at least one photo, PDF, or PowerPoint file first.";
             if (incoming.length > 8) return "Please select 8 files or fewer at a time.";
+            if (incoming.reduce((sum, file) => sum + Number(file && file.size || 0), 0) > 40 * 1024 * 1024) return "Selected files exceed 40 MB total. Choose fewer or smaller files.";
             for (const file of incoming) {
                 if (Number(file && file.size) > FLASHCARD_AI_MAX_FILE_BYTES) return String(file.name || "A file") + " is larger than 20 MB. Please choose a smaller file.";
                 if (flashcardAiFileKind(file) === "unsupported") return "Unsupported file: " + String(file.name || "unknown") + ". Choose an image, PDF, or PPTX file.";
@@ -22431,6 +22474,8 @@ document.documentElement.classList.toggle(
             flashcardAiDraft = [];
             let warnings = [];
             try {
+                const textSections = [];
+                const imageSources = [];
                 for (let i = 0; i < files.length; i++) {
                     const file = files[i];
                     const kind = flashcardAiFileKind(file);
@@ -22442,13 +22487,20 @@ document.documentElement.classList.toggle(
                     else if (kind === "pdf") { const result = await flashcardAiExtractPdf(file); sourceText = result.text; note = result.note; }
                     else if (kind === "pptx") { const result = await flashcardAiExtractPptx(file); sourceText = result.text; note = result.note; }
                     if (note) warnings.push(file.name + ": " + note);
-                    if (sourceText.length > 18000) warnings.push(file.name + ": extracted text was shortened to the quiz request's safe source window; later pages/slides may not be represented.");
-                    flashcardAiStatus.textContent = "2/5 · Extracting and preparing source — " + file.name;
-                    await new Promise(resolve => requestAnimationFrame(resolve));
-                    flashcardAiStatus.textContent = "3/5 · Designing " + difficulty + " / " + style + " questions — " + file.name;
-                    const cards = await flashcardAiAskForCards(sourceText, count, file.name, userInstructions, image, difficulty, style);
-                    flashcardAiDraft.push(...cards);
-                    if (flashcardAiDraft.length >= 60) { flashcardAiDraft = flashcardAiDraft.slice(0, 60); break; }
+                    if (image) imageSources.push({file, image});
+                    if (sourceText) textSections.push("[Source file: " + file.name + "]\n" + sourceText);
+                }
+                const groups = (textSections.length ? 1 : 0) + imageSources.length;
+                const perGroup = Math.max(1, Math.ceil(count / Math.max(1, groups)));
+                if (textSections.length) {
+                    const combined = textSections.join("\n\n");
+                    if (combined.length > 18000) warnings.push("Combined PDF/PPTX text was shortened to fit the AI source limit; later pages or slides may receive less attention.");
+                    flashcardAiStatus.textContent = "3/5 · Designing questions from all extracted documents…";
+                    flashcardAiDraft.push(...await flashcardAiAskForCards(combined, perGroup, files.filter(f => flashcardAiFileKind(f) !== "image").map(f => f.name).join(", "), userInstructions, null, difficulty, style));
+                }
+                for (const {file, image} of imageSources) {
+                    flashcardAiStatus.textContent = "3/5 · Reading and designing questions from " + file.name + "…";
+                    flashcardAiDraft.push(...await flashcardAiAskForCards("", perGroup, file.name, userInstructions, image, difficulty, style));
                 }
                 flashcardAiStatus.textContent = "4/5 · Checking structure, duplicates, distractors and quoted source evidence…";
                 await new Promise(resolve => requestAnimationFrame(resolve));
