@@ -27581,7 +27581,13 @@ document.documentElement.classList.toggle(
                         ws.onopen=()=>{
                             opened=true;
                             if(this.closing){fail(new Error("Live connection cancelled."));return;}
-                            try{ws.send(JSON.stringify({setup:{...(tokenData.sessionConfig||{}),model:model.startsWith("models/")?model:"models/"+model}}));}
+                            try{
+                                const setup={...(tokenData.sessionConfig||{}),model:model.startsWith("models/")?model:"models/"+model};
+                                // Request captions so the UI can confirm whether Gemini receives speech.
+                                setup.inputAudioTranscription=setup.inputAudioTranscription||{};
+                                setup.outputAudioTranscription=setup.outputAudioTranscription||{};
+                                ws.send(JSON.stringify({setup}));
+                            }
                             catch(error){fail(error);}
                         };
                         ws.onmessage=event=>{
@@ -27620,7 +27626,7 @@ document.documentElement.classList.toggle(
                 handleMessage(data){
                     if(data.serverContent){const c=data.serverContent;
                         if(c.interrupted){this.stopPlayback();setStatus("Listening…","listening");}
-                        if(c.inputTranscription?.text){this.inputText+=c.inputTranscription.text;this.updateCaption("You",c.inputTranscription.text);}
+                        if(c.inputTranscription?.text){this.inputText+=c.inputTranscription.text;this.updateCaption("You",c.inputTranscription.text);setStatus("Speech received — responding…","speaking");}
                         if(c.outputTranscription?.text){this.outputText+=c.outputTranscription.text;this.updateCaption("Horizon",c.outputTranscription.text);}
                         const parts=c.modelTurn?.parts||[];for(const part of parts){if(part.inlineData?.data)this.playPcm(part.inlineData.data,part.inlineData.mimeType||"audio/pcm;rate=24000");}
                         if(c.turnComplete){setStatus(this.mode==="ptt"?"Ready — hold to talk":"Listening…",this.mode==="ptt"?"":"listening");}
@@ -27638,6 +27644,7 @@ document.documentElement.classList.toggle(
                     this.processor.onaudioprocess=e=>{if(!this.connected||!this.ready||this.muted||!this.capturing||this.ws?.readyState!==WebSocket.OPEN)return;const samples=resampleTo16k(e.inputBuffer.getChannelData(0),this.audioContext.sampleRate);const pcm=floatToPcm16(samples);this.send({realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:base64FromBytes(pcm)}}});};
                     this.source.connect(this.processor);this.processor.connect(this.silentGain);this.silentGain.connect(this.audioContext.destination);
                     this.capturing=this.mode==="live";
+                    if(this.mode==="live")setStatus("Listening… Speak after the connection is ready.","listening");
                 }
                 startCapture(){if(!this.connected||this.mode!=="ptt")return;this.capturing=true;setStatus("Listening…","listening");}
                 stopCapture(){this.capturing=false;if(this.connected&&this.ws?.readyState===WebSocket.OPEN)this.send({realtimeInput:{audioStreamEnd:true}});}
