@@ -6160,6 +6160,12 @@ main > #ai.active {
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style>
+
+<style id="horizon-theme-pointer-glow">
+#horizonPointerGlow{position:fixed;inset:0;z-index:-3;pointer-events:none;opacity:0;transition:opacity .35s ease;background:radial-gradient(440px circle at var(--pointer-x,50%) var(--pointer-y,50%),color-mix(in srgb,var(--tp-orb2,var(--accent,#758bff)) 18%,transparent),transparent 72%)}
+.theme-palette #horizonPointerGlow{opacity:.8}
+@media(hover:none),(pointer:coarse),(prefers-reduced-motion:reduce){#horizonPointerGlow{display:none}}
+</style>
 </head>
 
 <body>
@@ -6180,6 +6186,7 @@ main > #ai.active {
     </div>
 
     <div class="theme-tint-layer" id="themeTintLayer"></div>
+    <div id="horizonPointerGlow" aria-hidden="true"></div>
 
     <div class="emoji e1">✓</div>
     <div class="emoji e2">★</div>
@@ -30347,6 +30354,14 @@ document.getElementById("dashboardLayoutRename").textContent=t("rename");
  const viewport=window.visualViewport;if(!viewport)return;
  const sync=()=>{document.documentElement.style.setProperty('--horizon-vv-height',viewport.height+'px');document.documentElement.style.setProperty('--horizon-vv-top',viewport.offsetTop+'px');};
  viewport.addEventListener('resize',sync);viewport.addEventListener('scroll',sync);document.getElementById('aiInput')?.addEventListener('focus',sync);sync();
+})();
+</script>
+
+<script id="horizonThemePointerInteraction">
+(function(){
+ if(!matchMedia('(hover:hover) and (pointer:fine)').matches||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const root=document.documentElement;let queued=false,x=innerWidth/2,y=innerHeight/2;
+ addEventListener('pointermove',e=>{x=e.clientX;y=e.clientY;if(queued)return;queued=true;requestAnimationFrame(()=>{root.style.setProperty('--pointer-x',x+'px');root.style.setProperty('--pointer-y',y+'px');queued=false;});},{passive:true});
 })();
 </script>
 </body>
