@@ -6162,8 +6162,8 @@ main > #ai.active {
 </style>
 
 <style id="horizon-theme-pointer-glow">
-#horizonPointerGlow{position:fixed;inset:0;z-index:-3;pointer-events:none;opacity:0;transition:opacity .35s ease;background:radial-gradient(440px circle at var(--pointer-x,50%) var(--pointer-y,50%),color-mix(in srgb,var(--tp-orb2,var(--accent,#758bff)) 18%,transparent),transparent 72%)}
-.theme-palette #horizonPointerGlow{opacity:.8}
+#horizonPointerGlow{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:0;mix-blend-mode:screen;transition:opacity .2s ease;background:radial-gradient(560px circle at var(--pointer-x,50%) var(--pointer-y,50%),color-mix(in srgb,var(--tp-orb2,#668cff) 48%,transparent),transparent 76%)}
+.theme-palette #horizonPointerGlow{opacity:1}
 @media(hover:none),(pointer:coarse),(prefers-reduced-motion:reduce){#horizonPointerGlow{display:none}}
 </style>
 </head>
