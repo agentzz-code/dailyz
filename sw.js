@@ -134,7 +134,7 @@ self.addEventListener('push', (event) => {
         data: payload.data || { url: './' },
         vibrate: [200, 100, 200],
         renotify: true,
-        tag: 'dailykrd-' + Date.now()
+        tag: payload.tag ? String(payload.tag).slice(0, 160) : 'dailykrd-' + Date.now()
     };
 
     event.waitUntil(
@@ -145,22 +145,23 @@ self.addEventListener('push', (event) => {
 // NOTIFICATION CLICK ROUTING (Deep Linking)
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
-    const targetUrl = (event.notification.data && event.notification.data.url) ? event.notification.data.url : './';
+    const rawTarget = event.notification.data?.url || './';
+    const target = new URL(rawTarget, self.registration.scope);
+    // Keep clicks inside Horizon; a push payload must never send users to an
+    // unrelated site. Relative URLs resolve correctly under a subpath install.
+    if (target.origin !== self.location.origin) {
+        target.href = new URL('./', self.registration.scope).href;
+    }
 
-    event.waitUntil(
-        clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-            for (const client of clientList) {
-                if ('focus' in client) {
-                    client.focus();
-                    if ('navigate' in client && targetUrl !== './') {
-                        client.navigate(targetUrl);
-                    }
-                    return;
-                }
+    event.waitUntil((async () => {
+        const clientList = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (const client of clientList) {
+            if ('focus' in client) {
+                await client.focus();
+                if ('navigate' in client && client.url !== target.href) await client.navigate(target.href);
+                return;
             }
-            if (clients.openWindow) {
-                return clients.openWindow(targetUrl);
-            }
-        })
-    );
+        }
+        if (clients.openWindow) await clients.openWindow(target.href);
+    })());
 });
