@@ -24227,6 +24227,18 @@ document.documentElement.classList.toggle(
                 <p class="aiSettingsHint" id="aiTokenUsageHint" role="status" aria-live="polite">Token usage: no completed AI request yet. Models have not been refreshed yet.</p>
             </div>
 
+            <div class="aiSettingsGroup" id="horizonLiveSettingsGroup">
+                <h4>Live voice</h4>
+                <label for="horizonLiveSettingsVoice">Gemini voice</label>
+                <select id="horizonLiveSettingsVoice"></select>
+                <label for="horizonLiveSettingsMic">Microphone</label>
+                <select id="horizonLiveSettingsMic"><option value="">System default microphone</option></select>
+                <label for="horizonLiveSettingsMode">Conversation mode</label>
+                <select id="horizonLiveSettingsMode"><option value="live">Hands-free conversation</option><option value="ptt">Push to talk</option></select>
+                <label><input type="checkbox" id="horizonLiveSettingsWake"> Enable “Jarvis” wake word</label>
+                <p class="hLiveSettingsHint" id="horizonLiveWakeStatus">Wake word is off. Browser speech recognition may be processed by its provider.</p>
+                <p class="hLiveSettingsHint">Wake word detection uses your browser’s default microphone. The selected microphone applies to Live conversations.</p>
+            </div>
             <div class="aiSettingsGroup">
                 <h4>Behavior</h4>
                 <label for="aiToneSelect">Personality</label>
@@ -27492,257 +27504,282 @@ document.documentElement.classList.toggle(
         }
 
         /* =====================================================
-           HORIZON LIVE — native Gemini Live audio engine
-           Uses the existing AI settings, Firebase Auth bridge,
-           Cloudflare Worker and chat-history pipeline.
+           HORIZON LIVE — inline voice chat
            ===================================================== */
         (function initHorizonLive() {
             const liveBtn = document.getElementById("aiLiveBtn");
             if (!liveBtn) return;
             const LIVE_VOICE_KEY = "horizon_live_voice_v1";
             const LIVE_MODE_KEY = "horizon_live_mode_v1";
+            const LIVE_MIC_KEY = "horizon_live_mic_v1";
+            const LIVE_WAKE_KEY = "horizon_live_wake_v1";
             const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-            let wakeRecognition = null, wakeEnabled = false, wakeStarting = false;
             const VOICES = ["Kore", "Aoede", "Charon", "Fenrir", "Puck", "Leda", "Orus", "Zephyr"];
-            let live = null;
+            const voiceSelect = document.getElementById("horizonLiveSettingsVoice");
+            const modeSelect = document.getElementById("horizonLiveSettingsMode");
+            const micSelect = document.getElementById("horizonLiveSettingsMic");
+            const wakeToggle = document.getElementById("horizonLiveSettingsWake");
+            const wakeStatus = document.getElementById("horizonLiveWakeStatus");
+            const $ = id => document.getElementById(id);
+            let live = null, wakeRecognition = null, wakeStarting = false, wakeEnabled = false;
+            let liveUserText = "", liveAssistantText = "", liveUserEl = null, liveAssistantEl = null;
 
             const style = document.createElement("style");
             style.textContent = `
-              #horizonLiveOverlay{position:fixed;inset:0;z-index:100500;background:rgba(8,10,18,.94);color:#f7f8fc;display:none;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(22px)}
-              #horizonLiveOverlay.open{display:flex}
-              #horizonLivePanel{width:min(620px,100%);max-height:calc(100dvh - 32px);overflow:auto;border:1px solid rgba(255,255,255,.13);border-radius:28px;background:linear-gradient(155deg,rgba(36,42,62,.98),rgba(15,18,30,.99));box-shadow:0 28px 90px rgba(0,0,0,.45);padding:24px;display:flex;flex-direction:column;align-items:center;gap:18px}
-              #horizonLivePanel h2{margin:0;font:650 22px/1.2 system-ui}#horizonLiveSub{color:#aeb7cb;font:13px system-ui;text-align:center}
-              #horizonLiveOrb{width:154px;height:154px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#d9e6ff 0,#8b9dff 16%,#6475e8 38%,#303b85 68%,#171d42 100%);box-shadow:0 0 0 12px rgba(122,143,255,.08),0 0 65px rgba(112,130,255,.35);transition:transform .25s,filter .25s}
-              #horizonLiveOrb.listening{animation:hLivePulse 1.8s ease-in-out infinite}#horizonLiveOrb.speaking{animation:hLiveSpeak .65s ease-in-out infinite alternate;filter:brightness(1.25)}
-              @keyframes hLivePulse{50%{transform:scale(1.045);box-shadow:0 0 0 20px rgba(122,143,255,.04),0 0 80px rgba(112,130,255,.5)}}@keyframes hLiveSpeak{to{transform:scale(1.09);filter:brightness(1.5)}}
-              #horizonLiveStatus{font:600 14px system-ui;color:#dce4ff;min-height:20px}#horizonLiveTranscript{width:100%;min-height:72px;max-height:150px;overflow:auto;padding:13px 15px;border-radius:15px;background:rgba(255,255,255,.06);color:#d8deed;font:13px/1.5 system-ui;white-space:pre-wrap}
-              .hLiveControls{display:flex;flex-wrap:wrap;gap:9px;justify-content:center;width:100%}.hLiveControls button,.hLiveControls select{border:1px solid rgba(255,255,255,.16);border-radius:12px;background:rgba(255,255,255,.09);color:#fff;padding:11px 14px;font:600 13px system-ui;min-height:42px}.hLiveControls button:disabled{opacity:.4}.hLiveControls .end{background:#b83e50;border-color:#b83e50}.hLiveControls .primary{background:#6579ed;border-color:#6579ed}#horizonLivePTT{width:100%;max-width:310px;min-height:58px;border-radius:18px;background:#6579ed;border:0;color:white;font:700 15px system-ui;touch-action:none;user-select:none}
-              #horizonLiveClose{position:absolute;top:calc(14px + env(safe-area-inset-top));right:16px;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.1);color:white;font-size:20px}
-              @media(max-width:480px){#horizonLivePanel{padding:18px;border-radius:22px}#horizonLiveOrb{width:132px;height:132px}}
+              #horizonLiveInline{display:flex;align-items:center;gap:10px;padding:9px 12px;margin:0 12px 8px;border:1px solid var(--ai-border,#343434);border-radius:14px;background:var(--ai-panel,#1b1b1b);color:var(--ai-ink,#eee);font:13px/1.35 system-ui}
+              #horizonLiveInline[hidden]{display:none}
+              #horizonLiveInline .hLiveDot{width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:#737373}
+              #horizonLiveInline[data-state="listening"] .hLiveDot{background:#67d69a;box-shadow:0 0 0 4px #67d69a22;animation:hLiveDotPulse 1.5s infinite}
+              #horizonLiveInline[data-state="speaking"] .hLiveDot{background:#8899ff;box-shadow:0 0 0 4px #8899ff22;animation:hLiveDotPulse .8s infinite}
+              @keyframes hLiveDotPulse{50%{opacity:.45;transform:scale(.82)}}
+              #horizonLiveInline .hLiveInlineText{flex:1;min-width:0}
+              #horizonLiveInline button{border:1px solid #ffffff25;border-radius:9px;background:#ffffff0c;color:inherit;padding:7px 10px;font:600 12px system-ui;cursor:pointer}
+              #horizonLiveInline button.end{background:#a83e4b;border-color:#a83e4b;color:#fff}
+              #aiSettingsModal .hLiveSettingsHint{margin:4px 0 10px;color:var(--ai-muted,#999);font:12px/1.45 system-ui}
+              #aiSettingsModal #horizonLiveSettingsWake{width:18px;height:18px;vertical-align:middle;margin-right:8px}
+              #aiLiveBtn.is-live{color:#ed6875!important;background:#ed687522!important}
+              .ai-message.hLiveCaption{white-space:pre-wrap}
+              .user-message.hLiveCaption{white-space:pre-wrap}
             `;
             document.head.appendChild(style);
-            const overlay = document.createElement("div");
-            overlay.id = "horizonLiveOverlay";
-            overlay.innerHTML = `<button id="horizonLiveClose" type="button" aria-label="Close Horizon Live">×</button><section id="horizonLivePanel" role="dialog" aria-modal="true" aria-labelledby="horizonLiveTitle"><h2 id="horizonLiveTitle">Horizon Live</h2><div id="horizonLiveSub">Real-time voice conversation</div><div id="horizonLiveOrb" aria-hidden="true"></div><div id="horizonLiveStatus" role="status" aria-live="polite">Ready to connect</div><div id="horizonLiveTranscript" aria-live="polite">Your live captions will appear here.</div><div class="hLiveControls"><select id="horizonLiveMode" aria-label="Conversation mode"><option value="live">Full Live Conversation</option><option value="ptt">Push-to-Talk</option></select><select id="horizonLiveVoice" aria-label="AI voice"></select><select id="horizonLiveMic" aria-label="Microphone"><option value="">System default microphone</option></select><button id="horizonLiveStart" class="primary" type="button">Start conversation</button><button id="horizonLiveWake" type="button" aria-pressed="false">Enable “Jarvis” wake word</button><button id="horizonLiveMute" type="button" disabled>Mute microphone</button><button id="horizonLiveEnd" class="end" type="button" disabled>End conversation</button></div><button id="horizonLivePTT" type="button" hidden>Hold to talk</button><div id="horizonLiveFootnote" style="color:#9da8c0;font:11px/1.4 system-ui;text-align:center">Microphone audio is streamed during Live. Wake word uses your browser’s speech recognition and may be processed by its provider. Turn it off any time.</div></section>`;
-            document.body.appendChild(overlay);
-            const $ = id => document.getElementById(id);
-            const voiceSelect = $("horizonLiveVoice"), modeSelect = $("horizonLiveMode"), micSelect = $("horizonLiveMic");
-            const LIVE_MIC_KEY = "horizon_live_mic_v1";
-            try { micSelect.value = localStorage.getItem(LIVE_MIC_KEY) || ""; } catch (_) {}
-            async function refreshLiveMicrophones(activeDeviceId = "") {
-                if (!navigator.mediaDevices?.enumerateDevices || !micSelect) return;
+
+            // Inline live status lives beside the normal chat composer; speech turns
+            // themselves are appended to #aiMessages as ordinary chat bubbles.
+            const inline = document.createElement("div");
+            inline.id = "horizonLiveInline";
+            inline.hidden = true;
+            inline.dataset.state = "idle";
+            inline.innerHTML = `<span class="hLiveDot" aria-hidden="true"></span><span class="hLiveInlineText" id="horizonLiveInlineStatus" role="status" aria-live="polite">Live is off</span><button type="button" id="horizonLiveMute" disabled>Mute</button><button type="button" id="horizonLiveEnd" class="end" disabled>End</button>`;
+            const aiInput = document.querySelector("#ai .aiInput");
+            if (aiInput) aiInput.parentElement.insertBefore(inline, aiInput);
+
+            VOICES.forEach(name => voiceSelect?.add(new Option(name, name)));
+            try {
+                if (voiceSelect) voiceSelect.value = VOICES.includes(localStorage.getItem(LIVE_VOICE_KEY)) ? localStorage.getItem(LIVE_VOICE_KEY) : "Kore";
+                if (modeSelect) modeSelect.value = localStorage.getItem(LIVE_MODE_KEY) === "ptt" ? "ptt" : "live";
+                if (wakeToggle) wakeToggle.checked = localStorage.getItem(LIVE_WAKE_KEY) === "true";
+                wakeEnabled = !!wakeToggle?.checked;
+            } catch (_) {}
+
+            function status(text, state = "idle") {
+                const textEl = $("horizonLiveInlineStatus");
+                if (textEl) textEl.textContent = text;
+                inline.dataset.state = state;
+            }
+            function updateSettingsWakeStatus(text) { if (wakeStatus) wakeStatus.textContent = text; }
+            async function refreshMics() {
+                if (!micSelect || !navigator.mediaDevices?.enumerateDevices) return;
                 try {
+                    const current = micSelect.value || localStorage.getItem(LIVE_MIC_KEY) || "";
                     const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput");
-                    const remembered = activeDeviceId || micSelect.value;
                     micSelect.replaceChildren(new Option("System default microphone", ""));
-                    devices.forEach((device, index) => micSelect.add(new Option(device.label || ("Microphone " + (index + 1)), device.deviceId)));
-                    if (remembered && devices.some(device => device.deviceId === remembered)) micSelect.value = remembered;
-                    else micSelect.value = "";
+                    devices.forEach((d, i) => micSelect.add(new Option(d.label || `Microphone ${i + 1}`, d.deviceId)));
+                    micSelect.value = devices.some(d => d.deviceId === current) ? current : "";
                 } catch (error) { console.warn("Could not list microphones:", error); }
             }
-            micSelect.addEventListener("change", () => { try { localStorage.setItem(LIVE_MIC_KEY, micSelect.value); } catch (_) {} });
-            VOICES.forEach(v => { const o=document.createElement("option");o.value=v;o.textContent=v;voiceSelect.appendChild(o); });
-            try { voiceSelect.value = VOICES.includes(localStorage.getItem(LIVE_VOICE_KEY)) ? localStorage.getItem(LIVE_VOICE_KEY) : "Kore"; modeSelect.value = localStorage.getItem(LIVE_MODE_KEY)==="ptt"?"ptt":"live"; } catch (_) {}
-
-            function setStatus(text, state) { $("horizonLiveStatus").textContent=text; $("horizonLiveOrb").className=state||""; }
-            function updateWakeButton() {
-                const button=$("horizonLiveWake"); if(!button)return;
-                button.disabled=!SpeechRecognition;
-                button.setAttribute("aria-pressed",wakeEnabled?"true":"false");
-                button.textContent=!SpeechRecognition?"Wake word unavailable in this browser":wakeEnabled?"Turn off “Jarvis” wake word":"Enable “Jarvis” wake word";
+            async function openLiveSettings() {
+                await refreshMics();
+                const current = micSelect?.value || "";
+                try { if (current !== (localStorage.getItem(LIVE_MIC_KEY) || "")) micSelect.value = localStorage.getItem(LIVE_MIC_KEY) || ""; } catch (_) {}
+                updateSettingsWakeStatus(!SpeechRecognition ? "Wake word is not supported in this browser." : wakeEnabled ? "Wake word is on. The browser may process speech recognition." : "Wake word is off.");
             }
+
             function stopWakeRecognition() {
-                wakeStarting=false;
-                if(wakeRecognition){const old=wakeRecognition;wakeRecognition=null;try{old.onend=null;old.stop();}catch(_){}}
+                wakeStarting = false;
+                const rec = wakeRecognition;
+                wakeRecognition = null;
+                if (rec) { rec.onend = null; try { rec.stop(); } catch (_) {} }
             }
             function startWakeRecognition() {
-                if(!wakeEnabled||!SpeechRecognition||wakeStarting||wakeRecognition||live||!overlay.classList.contains("open"))return;
+                if (!wakeEnabled || !SpeechRecognition || wakeRecognition || wakeStarting || live) return;
+                // Only listen while the AI chat itself is open.
+                const ai = $("ai");
+                if (!ai || !ai.classList.contains("active")) return;
                 try {
-                    const recognition=new SpeechRecognition(); wakeRecognition=recognition; wakeStarting=true;
-                    recognition.lang="en-US"; recognition.continuous=true; recognition.interimResults=true; recognition.maxAlternatives=3;
-                    recognition.onstart=()=>{wakeStarting=false;if(wakeRecognition===recognition)setStatus("Wake word active — say Jarvis","listening");};
-                    recognition.onresult=event=>{
-                        for(let i=event.resultIndex;i<event.results.length;i++){
-                            const result=event.results[i];
-                            for(const alternative of result){
-                                if(/\bjarvis\b/i.test(alternative.transcript||"")){
-                                    stopWakeRecognition();setStatus("Jarvis heard — starting conversation…","");startLive();return;
+                    const rec = new SpeechRecognition();
+                    wakeRecognition = rec; wakeStarting = true;
+                    rec.lang = "en-US"; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 3;
+                    rec.onstart = () => { wakeStarting = false; if (wakeRecognition === rec) updateSettingsWakeStatus("Listening for “Jarvis” while the AI chat is open."); };
+                    rec.onresult = event => {
+                        for (let i = event.resultIndex; i < event.results.length; i++) {
+                            for (const alt of event.results[i]) {
+                                if (/\bjarvis\b/i.test(alt.transcript || "")) {
+                                    stopWakeRecognition(); startLive(); return;
                                 }
                             }
                         }
                     };
-                    recognition.onerror=event=>{
-                        if(wakeRecognition!==recognition)return;
-                        if(event.error==="not-allowed"||event.error==="service-not-allowed"){
-                            wakeEnabled=false;stopWakeRecognition();updateWakeButton();
-                            setStatus("Wake word needs microphone and speech recognition permission.","");
+                    rec.onerror = event => {
+                        if (wakeRecognition !== rec) return;
+                        if (["not-allowed", "service-not-allowed"].includes(event.error)) {
+                            wakeEnabled = false; if (wakeToggle) wakeToggle.checked = false;
+                            try { localStorage.setItem(LIVE_WAKE_KEY, "false"); } catch (_) {}
+                            stopWakeRecognition(); updateSettingsWakeStatus("Microphone or speech recognition permission is needed for the wake word.");
                         }
                     };
-                    recognition.onend=()=>{if(wakeRecognition===recognition){wakeRecognition=null;wakeStarting=false;if(wakeEnabled&&!live&&overlay.classList.contains("open"))setTimeout(startWakeRecognition,350);}};
-                    recognition.start();
-                } catch(error) { wakeRecognition=null;wakeStarting=false;setStatus("Could not start wake word recognition: "+(error.message||error),""); }
+                    rec.onend = () => {
+                        if (wakeRecognition === rec) { wakeRecognition = null; wakeStarting = false; if (wakeEnabled && !live && $("ai")?.classList.contains("active")) setTimeout(startWakeRecognition, 450); }
+                    };
+                    rec.start();
+                } catch (error) { wakeRecognition = null; wakeStarting = false; updateSettingsWakeStatus("Could not start wake word: " + (error.message || error)); }
             }
-            function setTranscript(text) { $("horizonLiveTranscript").textContent=text || "Your live captions will appear here."; $("horizonLiveTranscript").scrollTop=$("horizonLiveTranscript").scrollHeight; }
-            function setControls(connected) { $("horizonLiveStart").disabled=connected;$("horizonLiveEnd").disabled=!connected;$("horizonLiveMute").disabled=!connected;modeSelect.disabled=connected;voiceSelect.disabled=connected;micSelect.disabled=connected;$("horizonLivePTT").hidden=!(connected&&modeSelect.value==="ptt"); }
+
+            function mergeCaption(previous, fragment) {
+                const next = String(fragment || "").replace(/\s+/g, " ").trim();
+                if (!next) return previous;
+                if (!previous) return next;
+                // Some provider updates are cumulative; replace instead of duplicating.
+                if (next.startsWith(previous)) return next;
+                if (previous.endsWith(next)) return previous;
+                const left = previous.trimEnd(), right = next.trimStart();
+                // Transcript updates can also repeat the tail of the previous chunk.
+                const maxOverlap = Math.min(left.length, right.length, 120);
+                for (let overlap = maxOverlap; overlap >= 2; overlap--) {
+                    if (left.slice(-overlap).toLocaleLowerCase() === right.slice(0, overlap).toLocaleLowerCase()) {
+                        return left + right.slice(overlap);
+                    }
+                }
+                if (/^[,.;:!?]/.test(right)) return left + right;
+                return left + " " + right;
+            }
+            function appendLiveCaption(role, fragment) {
+                const isUser = role === "user";
+                const previous = isUser ? liveUserText : liveAssistantText;
+                const merged = mergeCaption(previous, fragment);
+                if (merged === previous) return;
+                if (isUser) liveUserText = merged; else liveAssistantText = merged;
+                let el = isUser ? liveUserEl : liveAssistantEl;
+                if (!el) {
+                    el = document.createElement("div");
+                    el.className = (isUser ? "user-message" : "ai-message") + " hLiveCaption";
+                    const messages = aiMessagesEl();
+                    messages?.appendChild(el);
+                    if (isUser) liveUserEl = el; else liveAssistantEl = el;
+                }
+                el.textContent = merged;
+                aiShowWelcome(false);
+                aiMaybeScroll(true);
+            }
+            function commitLiveTurn() {
+                if (liveUserText) aiConversationHistory.push({ role: "user", content: liveUserText });
+                if (liveAssistantText) aiConversationHistory.push({ role: "assistant", content: liveAssistantText });
+                if (liveUserText || liveAssistantText) {
+                    if (aiConversationHistory.length > AI_HISTORY_LIMIT * 2) aiConversationHistory = aiConversationHistory.slice(-AI_HISTORY_LIMIT * 2);
+                    aiSaveCurrentChat(); aiRenderChatLists();
+                }
+                liveUserText = ""; liveAssistantText = ""; liveUserEl = null; liveAssistantEl = null;
+            }
+            function commitPartialLiveTurn() { commitLiveTurn(); }
+
+            function setControls(connected) {
+                // Keep progress and recoverable error messages visible while connecting.
+                inline.hidden = !live;
+                $("horizonLiveEnd").disabled = !connected;
+                $("horizonLiveMute").disabled = !connected;
+                liveBtn.classList.toggle("is-live", connected);
+                liveBtn.setAttribute("aria-pressed", connected ? "true" : "false");
+                liveBtn.title = connected ? "End Horizon Live" : "Start Horizon Live in chat";
+                liveBtn.setAttribute("aria-label", liveBtn.title);
+            }
             function base64FromBytes(bytes) { let binary="";const chunk=0x8000;for(let i=0;i<bytes.length;i+=chunk)binary+=String.fromCharCode(...bytes.subarray(i,i+chunk));return btoa(binary); }
             function bytesFromBase64(value) { const raw=atob(value);const out=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);return out; }
             function resampleTo16k(input, sourceRate) { if(sourceRate===16000)return input;const ratio=sourceRate/16000;const length=Math.floor(input.length/ratio);const out=new Float32Array(length);for(let i=0;i<length;i++){const start=Math.floor(i*ratio),end=Math.min(Math.floor((i+1)*ratio),input.length);let sum=0;for(let j=start;j<end;j++)sum+=input[j];out[i]=sum/Math.max(1,end-start);}return out; }
             function floatToPcm16(float32) { const out=new Int16Array(float32.length);for(let i=0;i<float32.length;i++){const s=Math.max(-1,Math.min(1,float32[i]));out[i]=s<0?s*32768:s*32767;}return new Uint8Array(out.buffer); }
-
             async function decodeLiveFrame(frame) {
-                const text = typeof frame === "string" ? frame
-                    : frame instanceof Blob ? await frame.text()
-                    : frame instanceof ArrayBuffer ? new TextDecoder().decode(frame)
-                    : ArrayBuffer.isView(frame) ? new TextDecoder().decode(frame)
-                    : null;
+                const text = typeof frame === "string" ? frame : frame instanceof Blob ? await frame.text() : frame instanceof ArrayBuffer ? new TextDecoder().decode(frame) : ArrayBuffer.isView(frame) ? new TextDecoder().decode(frame) : null;
                 if (text === null) throw new Error("Unsupported WebSocket frame format");
-                const message = JSON.parse(text);
-                if (!message || typeof message !== "object") throw new Error("Invalid Live response");
-                return message;
+                const message=JSON.parse(text); if(!message||typeof message!=="object")throw new Error("Invalid Live response"); return message;
             }
-
             class HorizonLiveEngine {
-                constructor(){this.ws=null;this.stream=null;this.audioContext=null;this.source=null;this.processor=null;this.silentGain=null;this.connected=false;this.ready=false;this.muted=false;this.mode="live";this.transcript=[];this.playAt=0;this.outputSources=new Set();this.startedAt=0;this.inputText="";this.outputText="";this.closing=false;}
+                constructor(){this.ws=null;this.stream=null;this.audioContext=null;this.source=null;this.processor=null;this.silentGain=null;this.connected=false;this.ready=false;this.muted=false;this.mode="live";this.transcript=[];this.playAt=0;this.outputSources=new Set();this.closing=false;}
                 async start(){
                     if(this.connected)return;
-                    if(!navigator.mediaDevices?.getUserMedia||!window.WebSocket){throw new Error("Live voice requires a supported browser and microphone permission.");}
+                    if(!navigator.mediaDevices?.getUserMedia||!window.WebSocket)throw new Error("Live voice requires a supported browser and microphone permission.");
                     if(typeof window.__horizonGetFirebaseIdToken!=="function")throw new Error("Horizon sign-in is required to start a protected Live session.");
-                    this.mode=modeSelect.value;this.voice=voiceSelect.value;this.transcript=[];this.inputText="";this.outputText="";this.closing=false;this.startedAt=Date.now();
-                    setStatus("Requesting secure session…", "");
+                    this.mode=modeSelect?.value||"live";this.voice=voiceSelect?.value||"Kore";this.closing=false;
+                    status("Requesting secure session…");
                     const idToken=await window.__horizonGetFirebaseIdToken();
                     const aiConfig={tone:aiSettings.tone,detail:aiSettings.detail,memory:[aiSettings.memory,aiBuildCrossChatContext()].filter(Boolean).join("\n\n").slice(0,3000),permission:aiSettings.permission,rules:aiSettings.rules,context:aiBuildContext()};
                     const response=await fetch(AI_ENDPOINT.replace(/\/+$/,"")+"/voice-token",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+idToken},body:JSON.stringify({aiConfig,voice:this.voice})});
                     const tokenData=await response.json().catch(()=>({}));
                     if(!response.ok||!tokenData.token)throw new Error(tokenData.message||"Could not create a secure Gemini Live session.");
-                    setStatus("Connecting to Horizon Live…", "");
-                    const model = tokenData.model || tokenData.sessionConfig?.model;
-                    if (!model || typeof model !== "string") throw new Error("The voice-token service did not return a Live model. Configure its Gemini Live model and try again.");
+                    const model=tokenData.model||tokenData.sessionConfig?.model;
+                    if(!model||typeof model!=="string")throw new Error("The voice service did not return a Live model.");
+                    status("Connecting to Horizon Live…");
                     const url="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token="+encodeURIComponent(tokenData.token);
                     await new Promise((resolve,reject)=>{
-                        const ws=new WebSocket(url);this.ws=ws;ws.binaryType="arraybuffer";
-                        let settled=false, opened=false, messages=Promise.resolve();
-                        const fail=error=>{
-                            if(settled)return;
-                            settled=true;clearTimeout(timeout);this.cancelConnect=null;
-                            reject(error);
-                            try{ws.close();}catch(_){}
-                        };
+                        const ws=new WebSocket(url);this.ws=ws;ws.binaryType="arraybuffer";let settled=false,opened=false,messages=Promise.resolve();
+                        const fail=error=>{if(settled)return;settled=true;clearTimeout(timeout);this.cancelConnect=null;reject(error);try{ws.close();}catch(_){}};
                         this.cancelConnect=()=>fail(new Error("Live connection cancelled."));
-                        const timeout=setTimeout(()=>fail(new Error(opened
-                            ? "Gemini connected but did not confirm session setup. Check the voice-token service's Live model and session configuration."
-                            : "Could not reach Gemini Live. Check your connection or whether this network blocks WebSockets.")),20000);
-                        ws.onopen=()=>{
-                            opened=true;
-                            if(this.closing){fail(new Error("Live connection cancelled."));return;}
-                            try{
-                                const setup={...(tokenData.sessionConfig||{}),model:model.startsWith("models/")?model:"models/"+model};
-                                // Request captions so the UI can confirm whether Gemini receives speech.
-                                setup.inputAudioTranscription=setup.inputAudioTranscription||{};
-                                setup.outputAudioTranscription=setup.outputAudioTranscription||{};
-                                ws.send(JSON.stringify({setup}));
-                            }
-                            catch(error){fail(error);}
-                        };
-                        ws.onmessage=event=>{
-                            // Decode binary frames and preserve their arrival order.
-                            messages=messages.then(async()=>{
-                                if(this.closing || this.ws!==ws)return;
-                                const data=await decodeLiveFrame(event.data);
-                                if(data.error){
-                                    const error=new Error("Gemini Live: "+String(data.error.message||data.error.status||"Session rejected"));
-                                    if(!settled)fail(error);
-                                    else {await this.end();setStatus(error.message,"");}
-                                    return;
-                                }
-                                if((data.setupComplete || data.setup_complete) && !settled){
-                                    settled=true;clearTimeout(timeout);this.cancelConnect=null;
-                                    this.connected=true;this.ready=true;resolve();
-                                }
-                                this.handleMessage(data);
-                            }).catch(error=>{
-                                if(!settled)fail(new Error("Could not read Gemini Live's response: "+error.message));
-                                else if(!this.closing){this.end().then(()=>setStatus("Could not read the Live response: "+error.message,""));}
-                            });
-                        };
-                        ws.onerror=()=>fail(new Error("Could not establish the Gemini Live connection. Check the ephemeral token and Live model configuration."));
-                        ws.onclose=event=>{
-                            if(!settled)fail(new Error("Gemini Live closed before setup completed (code "+event.code+")"+(event.reason?": "+event.reason:".")));
-                            else if(!this.closing){this.connected=false;this.ready=false;this.stopAudio();setStatus("Connection ended"+(event.reason?": "+event.reason:". Start a new session to continue."),"");setControls(false);}
-                        };
+                        const timeout=setTimeout(()=>fail(new Error(opened?"Gemini connected but did not confirm session setup.":"Could not reach Gemini Live. Check the connection or WebSocket access.")),20000);
+                        ws.onopen=()=>{opened=true;if(this.closing){fail(new Error("Live connection cancelled."));return;}try{const setup={...(tokenData.sessionConfig||{}),model:model.startsWith("models/")?model:"models/"+model};setup.inputAudioTranscription=setup.inputAudioTranscription||{};setup.outputAudioTranscription=setup.outputAudioTranscription||{};ws.send(JSON.stringify({setup}));}catch(error){fail(error);}};
+                        ws.onmessage=event=>{messages=messages.then(async()=>{if(this.closing||this.ws!==ws)return;const data=await decodeLiveFrame(event.data);if(data.error){const error=new Error("Gemini Live: "+String(data.error.message||data.error.status||"Session rejected"));if(!settled)fail(error);else{await this.end();status(error.message);}return;}if((data.setupComplete||data.setup_complete)&&!settled){settled=true;clearTimeout(timeout);this.cancelConnect=null;this.connected=true;this.ready=true;resolve();}this.handleMessage(data);}).catch(error=>{if(!settled)fail(new Error("Could not read Gemini Live's response: "+error.message));else if(!this.closing)this.end().then(()=>status("Could not read the Live response: "+error.message));});};
+                        ws.onerror=()=>fail(new Error("Could not establish the Gemini Live connection. Check the token and model configuration."));
+                        ws.onclose=event=>{if(!settled)fail(new Error("Gemini Live closed before setup completed (code "+event.code+")"+(event.reason?": "+event.reason:".")));else if(!this.closing){this.connected=false;this.ready=false;this.stopAudio();setControls(false);status("Live connection ended.");commitPartialLiveTurn();}};
                     });
                     if(this.closing)return;
-                    await this.startAudio();
-                    if(this.closing)return;
-                    setControls(true);setStatus(this.mode==="ptt"?"Connected — hold to talk":"Listening…","listening");
+                    await this.startAudio();if(this.closing)return;
+                    setControls(true);status(this.mode==="ptt"?"Connected — hold the chat button to talk.":"Listening — speak naturally.","listening");
                     if(this.mode==="ptt")this.stopCapture();
                 }
                 handleMessage(data){
-                    if(data.serverContent){const c=data.serverContent;
-                        if(c.interrupted){this.stopPlayback();setStatus("Listening…","listening");}
-                        if(c.inputTranscription?.text){this.inputText+=c.inputTranscription.text;this.updateCaption("You",c.inputTranscription.text);setStatus("Speech received — responding…","speaking");}
-                        if(c.outputTranscription?.text){this.outputText+=c.outputTranscription.text;this.updateCaption("Horizon",c.outputTranscription.text);}
-                        const parts=c.modelTurn?.parts||[];for(const part of parts){if(part.inlineData?.data)this.playPcm(part.inlineData.data,part.inlineData.mimeType||"audio/pcm;rate=24000");}
-                        if(c.turnComplete){setStatus(this.mode==="ptt"?"Ready — hold to talk":"Listening…",this.mode==="ptt"?"":"listening");}
-                        else if(parts.length)setStatus("Horizon is speaking…","speaking");
-                    }
-                    if(data.goAway){setStatus("This connection is approaching its time limit. End and reconnect to continue.","");}
+                    if(!data.serverContent)return;const c=data.serverContent;
+                    if(c.interrupted){this.stopPlayback();status("Listening…","listening");}
+                    if(c.inputTranscription?.text){appendLiveCaption("user",c.inputTranscription.text);status("Horizon heard you — responding…","speaking");}
+                    if(c.outputTranscription?.text)appendLiveCaption("assistant",c.outputTranscription.text);
+                    const parts=c.modelTurn?.parts||[];for(const part of parts)if(part.inlineData?.data)this.playPcm(part.inlineData.data,part.inlineData.mimeType||"audio/pcm;rate=24000");
+                    if(c.turnComplete){commitLiveTurn();status(this.mode==="ptt"?"Ready — hold the chat button to talk.":"Listening — speak naturally.",this.mode==="ptt"?"":"listening");}
+                    else if(parts.length)status("Horizon is speaking…","speaking");
                 }
-                updateCaption(who,text){const clean=String(text||"").trim();if(!clean)return;this.transcript.push({role:who==="You"?"user":"assistant",content:clean});setTranscript(this.transcript.slice(-12).map(x=>(x.role==="user"?"You: ":"Horizon: ")+x.content).join("\n\n"));}
                 async startAudio(){
-                    const selectedMic=micSelect.value;
-                    const audioConstraints={channelCount:{ideal:1},echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true}};
-                    if(selectedMic)audioConstraints.deviceId={ideal:selectedMic};
-                    try { this.stream=await navigator.mediaDevices.getUserMedia({audio:audioConstraints}); }
-                    catch(error) {
-                        if(selectedMic && ["NotFoundError","OverconstrainedError","NotReadableError"].includes(error?.name)) {
-                            micSelect.value="";try{localStorage.removeItem(LIVE_MIC_KEY);}catch(_){}
-                            this.stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:{ideal:1},echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true}}});
-                        } else throw error;
-                    }
+                    const selectedMic=micSelect?.value||"";const constraints={channelCount:{ideal:1},echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true}};if(selectedMic)constraints.deviceId={ideal:selectedMic};
+                    try{this.stream=await navigator.mediaDevices.getUserMedia({audio:constraints});}catch(error){if(selectedMic&&["NotFoundError","OverconstrainedError","NotReadableError"].includes(error?.name)){if(micSelect)micSelect.value="";try{localStorage.removeItem(LIVE_MIC_KEY);}catch(_){}this.stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:{ideal:1},echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true}}});}else throw error;}
                     if(this.closing){this.stream.getTracks().forEach(track=>track.stop());this.stream=null;return;}
-                    const activeTrack=this.stream.getAudioTracks()[0];
-                    await refreshLiveMicrophones(activeTrack?.getSettings?.().deviceId || "");
-                    const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)throw new Error("Web Audio is not supported in this browser.");
-                    this.audioContext=new Ctx({latencyHint:"interactive"});await this.audioContext.resume();this.source=this.audioContext.createMediaStreamSource(this.stream);
-                    this.processor=this.audioContext.createScriptProcessor(4096,1,1);this.silentGain=this.audioContext.createGain();this.silentGain.gain.value=0;
-                    this.processor.onaudioprocess=e=>{if(!this.connected||!this.ready||this.muted||!this.capturing||this.ws?.readyState!==WebSocket.OPEN)return;const samples=resampleTo16k(e.inputBuffer.getChannelData(0),this.audioContext.sampleRate);const pcm=floatToPcm16(samples);this.send({realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:base64FromBytes(pcm)}}});};
-                    this.source.connect(this.processor);this.processor.connect(this.silentGain);this.silentGain.connect(this.audioContext.destination);
-                    this.capturing=this.mode==="live";
-                    if(this.mode==="live")setStatus("Listening… Speak after the connection is ready.","listening");
+                    await refreshMics();const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)throw new Error("Web Audio is not supported in this browser.");this.audioContext=new Ctx({latencyHint:"interactive"});await this.audioContext.resume();this.source=this.audioContext.createMediaStreamSource(this.stream);this.processor=this.audioContext.createScriptProcessor(4096,1,1);this.silentGain=this.audioContext.createGain();this.silentGain.gain.value=0;
+                    this.processor.onaudioprocess=e=>{if(!this.connected||!this.ready||this.muted||!this.capturing||this.ws?.readyState!==WebSocket.OPEN)return;const pcm=floatToPcm16(resampleTo16k(e.inputBuffer.getChannelData(0),this.audioContext.sampleRate));this.send({realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:base64FromBytes(pcm)}}});};
+                    this.source.connect(this.processor);this.processor.connect(this.silentGain);this.silentGain.connect(this.audioContext.destination);this.capturing=this.mode==="live";
                 }
-                startCapture(){if(!this.connected||this.mode!=="ptt")return;this.capturing=true;setStatus("Listening…","listening");}
+                startCapture(){if(!this.connected||this.mode!=="ptt")return;this.capturing=true;status("Listening…","listening");}
                 stopCapture(){this.capturing=false;if(this.connected&&this.ws?.readyState===WebSocket.OPEN)this.send({realtimeInput:{audioStreamEnd:true}});}
                 send(value){if(this.ws?.readyState===WebSocket.OPEN)this.ws.send(JSON.stringify(value));}
                 playPcm(encoded,mime){if(!this.audioContext)return;const rate=Number((String(mime).match(/rate=(\d+)/)||[])[1]||24000);const bytes=bytesFromBase64(encoded);const pcm=new Int16Array(bytes.buffer,bytes.byteOffset,Math.floor(bytes.byteLength/2));const samples=new Float32Array(pcm.length);for(let i=0;i<pcm.length;i++)samples[i]=pcm[i]/32768;const buffer=this.audioContext.createBuffer(1,samples.length,rate);buffer.copyToChannel(samples,0);const src=this.audioContext.createBufferSource();src.buffer=buffer;src.connect(this.audioContext.destination);const start=Math.max(this.audioContext.currentTime+0.02,this.playAt);this.playAt=start+buffer.duration;this.outputSources.add(src);src.onended=()=>this.outputSources.delete(src);src.start(start);}
                 stopPlayback(){for(const src of this.outputSources){try{src.stop();}catch(_){}}this.outputSources.clear();this.playAt=this.audioContext?.currentTime||0;}
                 stopAudio(){this.capturing=false;try{this.processor?.disconnect();this.source?.disconnect();this.silentGain?.disconnect();}catch(_){}try{this.stream?.getTracks().forEach(t=>t.stop());}catch(_){}try{this.audioContext?.close();}catch(_){}this.stream=null;this.audioContext=null;this.processor=null;this.source=null;this.silentGain=null;this.stopPlayback();}
-                async end(){this.closing=true;this.cancelConnect?.();this.connected=false;this.ready=false;this.stopAudio();try{this.ws?.close(1000,"User ended session");}catch(_){}this.ws=null;setControls(false);if(wakeEnabled&&overlay.classList.contains("open")){setStatus("Restarting Jarvis wake word…","");setTimeout(startWakeRecognition,250);}else setStatus("Conversation ended","");}
+                async end(){this.closing=true;this.cancelConnect?.();this.connected=false;this.ready=false;this.stopAudio();try{this.ws?.close(1000,"User ended session");}catch(_){}this.ws=null;setControls(false);commitPartialLiveTurn();status("Live conversation ended.");if(wakeEnabled&&$("ai")?.classList.contains("active"))setTimeout(startWakeRecognition,350);}
             }
-
-            async function openLive(){overlay.classList.add("open");document.body.style.overflow="hidden";setTranscript("");setControls(false);setStatus("Ready to connect","");modeSelect.disabled=false;voiceSelect.disabled=false;if(wakeEnabled)startWakeRecognition();}
             async function startLive(){
-                if(live?.connected)return;
+                if(live?.connected){await live.end();live=null;stopWakeRecognition();return;}
                 if(live){await live.end();live=null;}
-                const session=new HorizonLiveEngine();live=session;setControls(true);
+                stopWakeRecognition();liveUserText="";liveAssistantText="";liveUserEl=null;liveAssistantEl=null;
+                const session=new HorizonLiveEngine();live=session;inline.hidden=false;status("Starting live conversation…");setControls(false);
                 try{await session.start();}
-                catch(error){const cancelled=session.closing;await session.end().catch(()=>{});if(live===session){live=null;setControls(false);if(!cancelled)setStatus(error.message||"Could not start Horizon Live","");}}
+                catch(error){await session.end().catch(()=>{});if(live===session){live=null;setControls(false);inline.hidden=false;status(error.message||"Could not start Horizon Live.");if(wakeEnabled)setTimeout(startWakeRecognition,500);}}
             }
-            async function closeLive(){stopWakeRecognition();if(live){const session=live;await session.end();live=null;const entries=session.transcript.slice();if(entries.length&&confirm("Save this Live conversation to your current Horizon AI chat?")){const updated=aiConversationHistory.concat(entries).slice(-AI_HISTORY_LIMIT*2);aiConversationHistory=updated;aiSaveHistory(updated);aiRenderCurrentChat();aiRenderChatLists();}}overlay.classList.remove("open");document.body.style.overflow="";}
-            $("horizonLiveWake").addEventListener("click",()=>{
-                if(!SpeechRecognition){setStatus("This browser does not support speech recognition for the wake word.","");return;}
-                wakeEnabled=!wakeEnabled;updateWakeButton();
-                if(wakeEnabled)startWakeRecognition();else{stopWakeRecognition();setStatus("Wake word off. Start a conversation when ready.","");}
+            function endLive(){if(live){const session=live;live=null;session.end().catch(error=>console.warn("Live shutdown error:",error));}else{setControls(false);status("Live conversation ended.");}}
+
+            liveBtn.addEventListener("click",()=>{if(live?.mode==="ptt")return;if(live)endLive();else startLive();});
+            $("horizonLiveEnd")?.addEventListener("click",endLive);
+            $("horizonLiveMute")?.addEventListener("click",()=>{if(!live)return;live.muted=!live.muted;$("horizonLiveMute").textContent=live.muted?"Unmute":"Mute";});
+            $("horizonLiveSettingsVoice")?.addEventListener("change",()=>{try{localStorage.setItem(LIVE_VOICE_KEY,voiceSelect.value);}catch(_){} });
+            $("horizonLiveSettingsMode")?.addEventListener("change",()=>{try{localStorage.setItem(LIVE_MODE_KEY,modeSelect.value);}catch(_){} });
+            $("horizonLiveSettingsMic")?.addEventListener("change",()=>{try{localStorage.setItem(LIVE_MIC_KEY,micSelect.value);}catch(_){} });
+            $("horizonLiveSettingsWake")?.addEventListener("change",()=>{
+                wakeEnabled=!!wakeToggle.checked;try{localStorage.setItem(LIVE_WAKE_KEY,String(wakeEnabled));}catch(_){}
+                if(wakeEnabled){if(!SpeechRecognition){wakeToggle.checked=false;wakeEnabled=false;updateSettingsWakeStatus("Wake word is not supported in this browser.");return;}startWakeRecognition();updateSettingsWakeStatus("Wake word enabled. Speech recognition may be processed by your browser provider.");}
+                else{stopWakeRecognition();updateSettingsWakeStatus("Wake word is off.");}
             });
-            liveBtn.addEventListener("click",openLive);
-            $("horizonLiveClose").addEventListener("click",closeLive);$("horizonLiveEnd").addEventListener("click",closeLive);$("horizonLiveStart").addEventListener("click",startLive);
-            $("horizonLiveMute").addEventListener("click",()=>{if(!live)return;live.muted=!live.muted;$("horizonLiveMute").textContent=live.muted?"Unmute microphone":"Mute microphone";});
-            modeSelect.addEventListener("change",()=>{try{localStorage.setItem(LIVE_MODE_KEY,modeSelect.value);}catch(_){}if(live&&live.connected){setStatus("End the current session to change modes.","");modeSelect.value=live.mode;return;}$("horizonLivePTT").hidden=modeSelect.value!=="ptt";});
-            voiceSelect.addEventListener("change",()=>{try{localStorage.setItem(LIVE_VOICE_KEY,voiceSelect.value);}catch(_){}});
-            const ptt=$("horizonLivePTT");const pttDown=e=>{if(!live||live.mode!=="ptt")return;e.preventDefault();live.startCapture();ptt.textContent="Listening…";};const pttUp=e=>{if(!live||live.mode!=="ptt")return;e.preventDefault();live.stopCapture();ptt.textContent="Hold to talk";};
-            ptt.addEventListener("pointerdown",pttDown);["pointerup","pointercancel","lostpointercapture","pointerleave"].forEach(type=>ptt.addEventListener(type,pttUp));
-            overlay.addEventListener("click",e=>{if(e.target===overlay)closeLive();});document.addEventListener("keydown",e=>{if(e.key==="Escape"&&overlay.classList.contains("open"))closeLive();});
-            window.addEventListener("pagehide",()=>{if(live)live.end();});
-            setControls(false);updateWakeButton();
+            document.addEventListener("visibilitychange",()=>{if(document.hidden)stopWakeRecognition();else if(wakeEnabled)startWakeRecognition();});
+            const ai = $("ai");
+            if(ai&&window.MutationObserver)new MutationObserver(()=>{if(!ai.classList.contains("active"))stopWakeRecognition();else if(wakeEnabled)startWakeRecognition();}).observe(ai,{attributes:true,attributeFilter:["class"]});
+            const pttDown=e=>{if(!live||live.mode!=="ptt")return;e.preventDefault();live.startCapture();};
+            const pttUp=e=>{if(!live||live.mode!=="ptt")return;e.preventDefault();live.stopCapture();};
+            // In push-to-talk mode, the Live button itself is press-and-hold.
+            liveBtn.addEventListener("pointerdown",e=>{if(live?.mode==="ptt")pttDown(e);});
+            ["pointerup","pointercancel","lostpointercapture","pointerleave"].forEach(type=>liveBtn.addEventListener(type,e=>{if(live?.mode==="ptt")pttUp(e);}));
+            $("aiSettingsBtn")?.addEventListener("click",()=>setTimeout(openLiveSettings,0));
+            $("aiSettingsClose")?.addEventListener("click",()=>{if(wakeEnabled)setTimeout(startWakeRecognition,300);});
+            liveBtn.title="Start Horizon Live in chat";liveBtn.setAttribute("aria-label","Start Horizon Live in chat");
+            openLiveSettings();
         })();
     </script>
     <script>
