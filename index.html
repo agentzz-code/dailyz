@@ -6016,7 +6016,7 @@ html[data-horizon-motion="expressive"] .horizon-quick-action:hover { transform:t
 </style>
 
 <style id="horizon-ai-worker-contract">
-/* Horizon / Atlas mode bar */
+/* Horizon / Horizon mode bar */
 #aiModeBar { display:flex; align-items:center; gap:10px; flex:0 0 auto; flex-wrap:wrap; padding:8px 14px; border-bottom:1px solid var(--ai-brd, rgba(128,128,128,.18)); background:transparent; }
 #aiModeBar .ai-mode-tabs { display:inline-flex; gap:2px; padding:3px; border-radius:12px; background:var(--ai-chip, rgba(128,128,128,.15)); }
 #aiModeBar .ai-mode-tab { min-height:30px; padding:6px 16px; border:0; border-radius:9px; background:transparent; color:var(--ai-muted, #86868b); font:inherit; font-size:12.5px; font-weight:650; cursor:pointer; touch-action:manipulation; }
@@ -6032,10 +6032,7 @@ html[data-horizon-motion="expressive"] .horizon-quick-action:hover { transform:t
 @media (max-width:760px) { #aiModeBar { padding:6px 10px; gap:6px; } #aiModeHint { font-size:11px; } }
 
 /* Mode-specific settings */
-#ai[data-ai-mode="atlas"] .ai-horizon-only,
-#aiBox[data-ai-mode="atlas"] .ai-horizon-only,
-#ai:not([data-ai-mode="atlas"]) .ai-atlas-only,
-#aiBox:not([data-ai-mode="atlas"]) .ai-atlas-only { display:none !important; }
+
 #aiProjectContextInput { width:100%; box-sizing:border-box; min-height:110px; resize:vertical; }
 #aiModelMeta { min-height:1.2em; }
 
@@ -6149,7 +6146,12 @@ main > #ai.active {
 }
 </style>
 
-</head>
+<style>
+#aiChatSelectionToolbar button { border:1px solid #7775; border-radius:8px; padding:7px 10px; color:inherit; background:transparent; cursor:pointer; font:inherit; font-size:12px; }
+#aiChatSelectionToolbar button:disabled { opacity:.45; cursor:default; }
+#aiDeleteSelectedChatsBtn { color:#dc4545 !important; }
+.ai-chat-item > input[type="checkbox"] { flex:0 0 18px; width:18px; height:18px; margin:0 6px; cursor:pointer; }
+</style></head>
 
 <body>
 
@@ -8048,6 +8050,11 @@ main > #ai.active {
             <div class="ai-workspace" id="aiWorkspace">
                 <aside class="ai-chat-sidebar" id="aiChatSidebar" aria-label="Chats and memory">
                     <button type="button" class="ai-new-chat-primary" id="aiSidebarNewChatBtn"><span aria-hidden="true">＋</span> New chat</button>
+                    <div id="aiChatSelectionToolbar" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0" aria-label="Manage chats">
+                        <button type="button" id="aiSelectChatsBtn">Select chats</button>
+                        <button type="button" id="aiSelectAllChatsBtn" hidden>Select all visible</button>
+                        <button type="button" id="aiDeleteSelectedChatsBtn" hidden disabled>Delete selected (0)</button>
+                    </div>
                     <label class="ai-chat-search-wrap"><span aria-hidden="true">⌕</span><input type="search" id="aiChatSearch" placeholder="Search chats" autocomplete="off" aria-label="Search chats"></label>
                     <div class="ai-sidebar-section-title">Pinned</div>
                     <div class="ai-chat-list" id="aiPinnedChatList"><div class="ai-chat-list-empty">Pinned chats appear here</div></div>
@@ -8332,14 +8339,14 @@ main > #ai.active {
 
         // Shared, read-only bridge for the separate AI UI script. Always use
         // this existing Firebase Auth instance and force-refresh the ID token
-        // for every protected Atlas request. Never expose or log the token.
+        // for every protected Horizon request. Never expose or log the token.
         window.__horizonGetFirebaseIdToken = async function () {
             if (typeof auth.authStateReady === "function") {
                 await auth.authStateReady();
             }
             const user = auth.currentUser;
             if (!user) {
-                const error = new Error("Sign in to your Horizon account to use Atlas AI.");
+                const error = new Error("Sign in to your Horizon account to use Horizon AI.");
                 error.code = "AUTH_REQUIRED";
                 throw error;
             }
@@ -9131,7 +9138,7 @@ main > #ai.active {
                     return JSON.stringify(union);
                 }
 
-                if (key === "dailykrd_horizon_ai_chats_v1" || key === "dailykrd_horizon_atlas_chats_v1") {
+                if (key === "dailykrd_horizon_ai_chats_v1") {
                     const local = JSON.parse(localRaw);
                     const remote = JSON.parse(remoteRaw);
                     if (!Array.isArray(local) || !Array.isArray(remote)) return remoteRaw;
@@ -9436,8 +9443,8 @@ main > #ai.active {
                     return;
                 }
 
-                if (key === "dailykrd_horizon_ai_chats_v1" || key === "dailykrd_horizon_atlas_chats_v1") {
-                    const expectedKey = aiMode === "atlas" ? "dailykrd_horizon_atlas_chats_v1" : "dailykrd_horizon_ai_chats_v1";
+                if (key === "dailykrd_horizon_ai_chats_v1") {
+                    const expectedKey = "dailykrd_horizon_ai_chats_v1";
                     if (key === expectedKey && typeof aiLoadChats === "function") {
                         const selectedId = aiCurrentChatId;
                         const before = aiChats.find(chat => chat.id === selectedId);
@@ -9954,7 +9961,7 @@ main > #ai.active {
         /* AI CHAT CLOUD SYNC
            Conversations are stored separately from appstate: one Firestore
            document per chat under users/{uid}/aiChats/{mode}_{chatId}. This
-           prevents the Horizon and Atlas histories from being packed into one
+           prevents the Horizon and Horizon histories from being packed into one
            ever-growing settings document. Message IDs allow two devices to
            merge turns without collapsing identical repeated prompts. */
         const AI_CHAT_CLOUD_COLLECTION = "aiChats";
@@ -9962,13 +9969,13 @@ main > #ai.active {
         let aiChatSyncUid = null;
         let aiChatSyncReady = false;
         let aiChatSyncPending = false;
-        let aiChatSyncTimers = { horizon: null, atlas: null };
-        let aiChatSyncWriteGeneration = { horizon: 0, atlas: 0 };
-        let aiChatSyncInFlight = { horizon: false, atlas: false };
-        let aiChatSyncInFlightUid = { horizon: null, atlas: null };
-        let aiChatSyncLatestSnapshot = { horizon: [], atlas: [] };
-        const aiChatLastUploadedFingerprint = { horizon: new Map(), atlas: new Map() };
-        const aiChatLastUploadedChunkCount = { horizon: new Map(), atlas: new Map() };
+        let aiChatSyncTimers = { horizon: null };
+        let aiChatSyncWriteGeneration = { horizon: 0 };
+        let aiChatSyncInFlight = { horizon: false };
+        let aiChatSyncInFlightUid = { horizon: null };
+        let aiChatSyncLatestSnapshot = { horizon: [] };
+        const aiChatLastUploadedFingerprint = { horizon: new Map() };
+        const aiChatLastUploadedChunkCount = { horizon: new Map() };
 
         function aiChatSyncFingerprint(chat) {
             return JSON.stringify({
@@ -9980,13 +9987,11 @@ main > #ai.active {
         }
 
         function aiChatStorageKeyForMode(mode) {
-            return mode === "atlas"
-                ? "dailykrd_horizon_atlas_chats_v1"
-                : "dailykrd_horizon_ai_chats_v1";
+            return "dailykrd_horizon_ai_chats_v1";
         }
 
         function aiChatCloudDocId(mode, chatId) {
-            return (mode === "atlas" ? "atlas_" : "horizon_") + String(chatId).replace(/[^A-Za-z0-9_-]/g, "_");
+            return ("horizon_") + String(chatId).replace(/[^A-Za-z0-9_-]/g, "_");
         }
 
         // Firestore documents are limited to 1 MiB. Store each conversation's
@@ -10045,7 +10050,7 @@ main > #ai.active {
 
         function queueAiChatCloudSync(mode, chats) {
             if (!currentUser || !aiChatSyncReady || aiChatSyncUid !== currentUser.uid) return;
-            const safeMode = mode === "atlas" ? "atlas" : "horizon";
+            const safeMode = "horizon";
             const snapshot = (Array.isArray(chats) ? chats : []).map((chat, index) => ({
                 ...chat,
                 messages: (chat.messages || []).map((message, messageIndex) => ({
@@ -10151,7 +10156,7 @@ main > #ai.active {
                             queueAiChatCloudSync(safeMode, latest);
                         }, 100);
                     }
-                    aiChatSyncPending = !!aiChatSyncTimers.horizon || !!aiChatSyncTimers.atlas || aiChatSyncInFlight.horizon || aiChatSyncInFlight.atlas;
+                    aiChatSyncPending = !!aiChatSyncTimers.horizon || aiChatSyncInFlight.horizon;
                     refreshSyncStatus();
                 }
             }, 850);
@@ -10163,18 +10168,19 @@ main > #ai.active {
 
         function applyRemoteAiChatSnapshot(uid, snapshot) {
             if (!currentUser || currentUser.uid !== uid || aiChatSyncUid !== uid) return;
-            const remoteByMode = { horizon: [], atlas: [] };
+            const remoteByMode = { horizon: [] };
             const manifests = new Map();
             const chunksByBase = new Map();
             snapshot.forEach(item => {
                 const data = item.data() || {};
+                if (data.mode !== "horizon") return;
                 if (data.type === "chunk" && typeof data.chatId === "string") {
                     const baseId = aiChatCloudDocId(data.mode, data.chatId);
                     if (!chunksByBase.has(baseId)) chunksByBase.set(baseId, []);
                     chunksByBase.get(baseId)[Number(data.index) || 0] = data.payload || "";
                     return;
                 }
-                const mode = data.mode === "atlas" ? "atlas" : data.mode === "horizon" ? "horizon" : null;
+                const mode = data.mode === "horizon" ? "horizon" : null;
                 if (!mode || typeof data.id !== "string") return;
                 // Older deployments stored the full messages array in the
                 // parent document; continue reading those documents forever.
@@ -10201,7 +10207,7 @@ main > #ai.active {
                     console.warn("[Horizon AI chat sync] incomplete or invalid chunked conversation:", manifest.id, error);
                 }
             }
-            for (const mode of ["horizon", "atlas"]) {
+            for (const mode of ["horizon"]) {
                 for (const remoteChat of remoteByMode[mode]) {
                     aiChatLastUploadedFingerprint[mode].set(remoteChat.id, aiChatSyncFingerprint(remoteChat));
                 }
@@ -10237,7 +10243,7 @@ main > #ai.active {
             // A browser may be shared by multiple accounts. Preserve unowned
             // guest chats for first sign-in, but never upload one account's
             // private history into a different account.
-            for (const mode of ["horizon", "atlas"]) {
+            for (const mode of ["horizon"]) {
                 const ownerKey = "dailykrd_" + mode + "_chat_owner";
                 const owner = rawStorageRead(ownerKey);
                 if (owner && owner !== uid) rawStorageWrite(aiChatStorageKeyForMode(mode), "[]");
@@ -10255,10 +10261,10 @@ main > #ai.active {
                         aiChatSyncReady = true;
                         window.horizonAiChatSyncReady = true;
                         if (typeof aiUpdateMemorySidebar === "function") aiUpdateMemorySidebar();
-                        for (const mode of ["horizon", "atlas"]) rawStorageWrite("dailykrd_" + mode + "_chat_owner", uid);
+                        for (const mode of ["horizon"]) rawStorageWrite("dailykrd_" + mode + "_chat_owner", uid);
                         // First server snapshot completed: publish local-only
                         // conversations to the account without replacing remote ones.
-                        for (const mode of ["horizon", "atlas"]) {
+                        for (const mode of ["horizon"]) {
                             let local = [];
                             try { const parsed = JSON.parse(rawStorageRead(aiChatStorageKeyForMode(mode)) || "[]"); if (Array.isArray(parsed)) local = parsed; } catch (_) {}
                             if (local.length) queueAiChatCloudSync(mode, local);
@@ -10281,8 +10287,8 @@ main > #ai.active {
             // Do not cancel the bookkeeping for an older account's pending
             // Firestore promise. Its completion is UID-scoped and must not
             // clear a newer account's in-flight state.
-            aiChatSyncLatestSnapshot = { horizon: [], atlas: [] };
-            for (const mode of ["horizon", "atlas"]) {
+            aiChatSyncLatestSnapshot = { horizon: [] };
+            for (const mode of ["horizon"]) {
                 if (aiChatSyncTimers[mode]) clearTimeout(aiChatSyncTimers[mode]);
                 aiChatSyncTimers[mode] = null;
             }
@@ -10343,7 +10349,7 @@ main > #ai.active {
             saveSyncStamps();
 
             await flushAppstate();
-            for (const mode of ["horizon", "atlas"]) {
+            for (const mode of ["horizon"]) {
                 let chats = [];
                 try { const parsed = JSON.parse(rawStorageRead(aiChatStorageKeyForMode(mode)) || "[]"); if (Array.isArray(parsed)) chats = parsed; } catch (_) {}
                 if (chats.length) queueAiChatCloudSync(mode, chats);
@@ -24197,13 +24203,7 @@ document.documentElement.classList.toggle(
             </div>
         </div>
 
-        <div id="aiModeBar">
-            <div class="ai-mode-tabs" role="tablist" aria-label="AI mode">
-                <button type="button" role="tab" class="ai-mode-tab on" id="aiModeHorizonTab" data-ai-mode="horizon" aria-selected="true">Horizon</button>
-                <button type="button" role="tab" class="ai-mode-tab" id="aiModeAtlasTab" data-ai-mode="atlas" aria-selected="false" tabindex="-1">Atlas</button>
-            </div>
-            <div id="aiModeHint" hidden></div>
-        </div>
+
 
         <section id="aiSettingsModal" aria-label="Horizon AI settings" aria-hidden="true">
             <div class="aiSettingsTop"><strong>Horizon AI settings</strong><button type="button" class="aiSettingsClose" id="aiSettingsClose">Done</button></div>
@@ -24216,25 +24216,17 @@ document.documentElement.classList.toggle(
                 
                 <label for="aiMaxTokensSelect">Response length</label>
                 <select id="aiMaxTokensSelect"><option value="auto">Automatic</option><option value="512">Short (512 tokens)</option><option value="1024">Medium (1,024 tokens)</option><option value="2048">Long (2,048 tokens)</option><option value="4096">Very long (4,096 tokens)</option></select>
-                <p class="aiSettingsHint">Horizon AI uses Google Gemini only. Atlas AI uses NVIDIA NIM only. Model lists are loaded separately from the Worker. Each mode remembers its own model; no cross-provider fallback is used.</p>
+                <p class="aiSettingsHint">Horizon AI uses Google Gemini. Models are loaded from the Worker.</p>
             </div>
             <div class="aiSettingsGroup">
                 <h4>Provider connections</h4>
                 <div class="aiProviderGrid" id="aiProviderGrid">
                     <div class="aiProviderCard" id="aiProviderStatusGemini" data-state="unknown"><strong>Google Gemini</strong><span>Checking Worker connection…</span></div>
-                    <div class="aiProviderCard" id="aiProviderStatusNvidia" data-state="unknown"><strong>NVIDIA NIM</strong><span>Backend status not checked yet.</span></div>
-                    <div class="aiProviderCard" id="aiProviderStatusCoarena" data-state="unknown"><strong>CoArena</strong><span>Optional Atlas provider. Not configured yet.</span></div>
                 </div>
                 <p class="aiSettingsHint" id="aiProviderUsageHint" role="status" aria-live="polite">Provider availability is read from live catalogues/status responses. No frontend secret is required.</p>
                 <p class="aiSettingsHint" id="aiTokenUsageHint" role="status" aria-live="polite">Token usage: no completed AI request yet. Models have not been refreshed yet.</p>
             </div>
-            <div class="aiSettingsGroup ai-atlas-only">
-                <h4>Atlas project context</h4>
-                <label for="aiProjectContextInput">Project notes (optional)</label>
-                <textarea id="aiProjectContextInput" maxlength="12000" placeholder="Stack, conventions, goals, relevant code snippets…"></textarea>
-                <p class="aiSettingsHint">Sent with your Atlas messages only. Atlas can't open repositories or run code; it only sees what you paste here or into the chat. Stored on this device.</p>
-                <button type="button" class="aiSettingsSave" id="aiClearProjectContextBtn">Clear project context</button>
-            </div>
+
             <div class="aiSettingsGroup">
                 <h4>Behavior</h4>
                 <label for="aiToneSelect">Personality</label>
@@ -24315,14 +24307,6 @@ document.documentElement.classList.toggle(
                 accept="image/png,image/jpeg,image/jpg,image/webp,image/gif"
                 hidden
             />
-            <input
-                type="file"
-                id="aiFileInput"
-                accept="*/*"
-                multiple
-                hidden
-            />
-            <button type="button" class="aiImageBtn aiGhostBtn aiFileBtn" id="aiFileBtn" aria-label="Attach files (code, text, PDF, images)" title="Attach files (code, text, PDF, images) — or drag and drop">📎</button>
             <button
                 type="button"
                 class="aiImageBtn aiGhostBtn"
@@ -24368,7 +24352,7 @@ document.documentElement.classList.toggle(
         const AI_MODELS_URL = AI_ENDPOINT.replace(/\/+$/, "") + "/models";
         const AI_MODE_STORAGE_KEY = "horizon_ai_mode_v1";
         const AI_PROVIDER_STATUS_URL = AI_ENDPOINT.replace(/\/+$/, "");
-        const AI_NVIDIA_MODELS_URL = AI_MODELS_URL + "?mode=atlas";
+        
         const AI_NVIDIA_CHAT_URL = AI_ENDPOINT;
         const aiModelCatalog = {
             loaded: false, loading: false, error: false, lastError: "", provider: "", models: [], defaultModel: "auto", at: 0, promise: null, requestId: 0, requestMode: "",
@@ -24384,7 +24368,7 @@ document.documentElement.classList.toggle(
         const AI_SETTINGS_KEY = "dailykrd_horizon_ai_settings_v3";
         const AI_SETTINGS_LEGACY_KEY = "horizon_ai_settings_v3";
         const AI_ACTION_LOG_KEY = "horizon_ai_action_log_v3";
-        const AI_DEFAULT_SETTINGS = { model: "auto", atlasModel: "auto", maxTokens: "auto", tone: "warm", detail: "concise", memory: "", permission: "confirm", rules: "", projectContext: "" };
+        const AI_DEFAULT_SETTINGS = { model: "auto",  maxTokens: "auto", tone: "warm", detail: "concise", memory: "", permission: "confirm", rules: "", projectContext: "" };
         let aiSettings = { ...AI_DEFAULT_SETTINGS };
         try {
             let savedSettings = localStorage.getItem(AI_SETTINGS_KEY);
@@ -24529,13 +24513,13 @@ document.documentElement.classList.toggle(
         };
 
         Object.assign(AI_STRINGS.en, {
-            modeLabel: "AI mode", modeHorizon: "Horizon", modeAtlas: "Atlas",
-            atlasNote: "Atlas works directly with files you attach and returns edited replacement files for download. It does not access your disk or deploy changes.",
-            atlasTitle: "Atlas", atlasSubtitle: "Code & technical assistant",
-            atlasPlaceholder: "Ask Atlas about code, bugs, design…",
-            atlasWelcomeTitle: "Atlas",
-            atlasWelcomeSub: "Ask about code, debugging, architecture and technical plans. Paste the code or details you want help with.",
-            atlasSuggestions: ["Review the code I paste", "Help me debug an error", "Plan a project structure"],
+            modeLabel: "AI mode", modeHorizon: "Horizon", 
+            
+             
+            
+            
+            
+            
             modelAuto: "Automatic", modelUnavailable: "unavailable",
             modelsLoading: "Loading available models…",
             modelsLoadFailed: "Couldn't load the model list. Automatic will be used.",
@@ -24552,13 +24536,13 @@ document.documentElement.classList.toggle(
             modelIdLabel: "ID", modelContextLabel: "context", modelCapsLabel: "capabilities"
         });
         Object.assign(AI_STRINGS.ar, {
-            modeLabel: "وضع الذكاء الاصطناعي", modeHorizon: "هورايزن", modeAtlas: "أطلس",
-            atlasNote: "يعمل أطلس مباشرةً على الملفات التي ترفقها ويعيد الملفات المعدلة للتنزيل. لا يصل إلى جهازك ولا ينشر التغييرات.",
-            atlasTitle: "أطلس", atlasSubtitle: "مساعد البرمجة والأمور التقنية",
-            atlasPlaceholder: "اسأل أطلس عن الأكواد والأخطاء والتصميم…",
-            atlasWelcomeTitle: "أطلس",
-            atlasWelcomeSub: "اسأل عن البرمجة وإصلاح الأخطاء والبنية والخطط التقنية. الصق الكود أو التفاصيل التي تريد المساعدة فيها.",
-            atlasSuggestions: ["راجع الكود الذي ألصقه", "ساعدني في إصلاح خطأ", "خطط لهيكل مشروع"],
+            modeLabel: "وضع الذكاء الاصطناعي", modeHorizon: "هورايزن", 
+            
+             
+            
+            
+            
+            
             modelAuto: "تلقائي", modelUnavailable: "غير متاح",
             modelsLoading: "جارٍ تحميل النماذج المتاحة…",
             modelsLoadFailed: "تعذّر تحميل قائمة النماذج. سيتم استخدام الوضع التلقائي.",
@@ -24575,13 +24559,13 @@ document.documentElement.classList.toggle(
             modelIdLabel: "المعرّف", modelContextLabel: "السياق", modelCapsLabel: "القدرات"
         });
         Object.assign(AI_STRINGS.ku, {
-            modeLabel: "دۆخی زیرەکی دەستکرد", modeHorizon: "هۆرایزن", modeAtlas: "ئەتلەس",
-            atlasNote: "ئەتلەس ڕاستەوخۆ لەسەر ئەو فایلانە کار دەکات کە هاوپێچیان دەکەیت و وەشانی چاککراو بۆ داگرتن دەگەڕێنێتەوە. دەستی بە فایلەکانی ئامێرەکەت ناگات و deploy ناکات.",
-            atlasTitle: "ئەتلەس", atlasSubtitle: "یاریدەدەری کۆد و تەکنیکی",
-            atlasPlaceholder: "لە ئەتلەس بپرسە دەربارەی کۆد و هەڵە و دیزاین…",
-            atlasWelcomeTitle: "ئەتلەس",
-            atlasWelcomeSub: "دەربارەی کۆد، چاککردنی هەڵە، بونیاد و پلانی تەکنیکی بپرسە. ئەو کۆد و وردەکارییانە دابنێ کە یارمەتیت دەوێت.",
-            atlasSuggestions: ["ئەو کۆدەی دایدەنێم پێداچوونەوەی بۆ بکە", "یارمەتیم بدە هەڵەیەک چاک بکەم", "پلانی پێکهاتەی پڕۆژەیەک دابنێ"],
+            modeLabel: "دۆخی زیرەکی دەستکرد", modeHorizon: "هۆرایزن", 
+            
+             
+            
+            
+            
+            
             modelAuto: "خۆکار", modelUnavailable: "بەردەست نییە",
             modelsLoading: "بارکردنی مۆدێلە بەردەستەکان…",
             modelsLoadFailed: "نەتوانرا لیستی مۆدێلەکان باربکرێت. دۆخی خۆکار بەکاردێت.",
@@ -24599,12 +24583,11 @@ document.documentElement.classList.toggle(
         });
 
         let aiMode = "horizon";
-        try { if (localStorage.getItem(AI_MODE_STORAGE_KEY) === "atlas") aiMode = "atlas"; } catch (e) {}
         // Compatibility binding for any older in-page helper that still reads this name.
         // The active provider is always derived from the selected mode; there is no fallback.
-        var selectedProvider = aiMode === "atlas" ? "nvidia" : "gemini";
+        var selectedProvider = "gemini";
         function aiSyncSelectedProvider() {
-            selectedProvider = aiMode === "atlas" ? "nvidia" : "gemini";
+            selectedProvider = "gemini";
             return selectedProvider;
         }
         let aiAbortController = null;
@@ -24671,13 +24654,11 @@ document.documentElement.classList.toggle(
             setLabel("aiVoiceCancelBtn", aiT("cancel"));
             setLabel("aiCloseBtn", aiT("close"));
             const tabH = document.getElementById("aiModeHorizonTab");
-            const tabA = document.getElementById("aiModeAtlasTab");
             if (tabH) tabH.textContent = aiT("modeHorizon");
-            if (tabA) tabA.textContent = aiT("modeAtlas");
             const modeTabs = document.querySelector("#aiModeBar .ai-mode-tabs");
             if (modeTabs) modeTabs.setAttribute("aria-label", aiT("modeLabel"));
             const modeHint = document.getElementById("aiModeHint");
-            if (modeHint) { modeHint.textContent = aiMode === "atlas" ? aiT("atlasNote") : ""; modeHint.hidden = aiMode !== "atlas"; }
+            if (modeHint) { modeHint.textContent = ""; modeHint.hidden = true; }
 
             const searchBtn = document.getElementById("aiSearchBtn");
             if (searchBtn) {
@@ -25259,7 +25240,7 @@ document.documentElement.classList.toggle(
         }
 
         function aiSaveHistory(history) {
-            /* the legacy single-transcript key belongs to Horizon only; Atlas never writes it */
+            /* the legacy single-transcript key belongs to Horizon only; Horizon never writes it */
             if (aiMode === "horizon") try {
                 const safeHistory = (Array.isArray(history) ? history : []);
                 localStorage.setItem(AI_HISTORY_STORAGE_KEY, JSON.stringify(safeHistory));
@@ -25277,14 +25258,13 @@ document.documentElement.classList.toggle(
         /* Multi-chat history inspired by modern assistant sidebars. The legacy
            single transcript is migrated into one conversation on first run. */
         const AI_CHATS_STORAGE_KEY = "dailykrd_horizon_ai_chats_v1";
-        const AI_ATLAS_CHATS_STORAGE_KEY = "dailykrd_horizon_atlas_chats_v1";
+        
         const AI_CHAT_MEMORY_CONTEXT_KEY = "dailykrd_horizon_ai_chat_memory_context_v1";
         const AI_CHAT_LEGACY_KEY = "horizon_ai_chats_v1";
-        const AI_ATLAS_CHAT_LEGACY_KEY = "horizon_atlas_chats_v1";
+        
         const AI_MEMORY_LEGACY_KEY = "horizon_ai_chat_memory_context_v1";
         try {
             if (!localStorage.getItem(AI_CHATS_STORAGE_KEY) && localStorage.getItem(AI_CHAT_LEGACY_KEY)) localStorage.setItem(AI_CHATS_STORAGE_KEY, localStorage.getItem(AI_CHAT_LEGACY_KEY));
-            if (!localStorage.getItem(AI_ATLAS_CHATS_STORAGE_KEY) && localStorage.getItem(AI_ATLAS_CHAT_LEGACY_KEY)) localStorage.setItem(AI_ATLAS_CHATS_STORAGE_KEY, localStorage.getItem(AI_ATLAS_CHAT_LEGACY_KEY));
             if (!localStorage.getItem(AI_CHAT_MEMORY_CONTEXT_KEY) && localStorage.getItem(AI_MEMORY_LEGACY_KEY)) localStorage.setItem(AI_CHAT_MEMORY_CONTEXT_KEY, localStorage.getItem(AI_MEMORY_LEGACY_KEY));
         } catch (_) {}
         let aiCurrentChatId = "";
@@ -25296,13 +25276,13 @@ document.documentElement.classList.toggle(
             const title = first.content.replace(/^\[User uploaded an image and asked:\s*/i, "").replace(/\]$/, "").replace(/\s+/g, " ").trim();
             return title.length > 42 ? title.slice(0, 39) + "…" : (title || "New chat");
         }
-        /* Horizon keeps its original keys; Atlas has a fully separate store. */
-        function aiChatsStorageKey() { return aiMode === "atlas" ? AI_ATLAS_CHATS_STORAGE_KEY : AI_CHATS_STORAGE_KEY; }
-        function aiCurrentChatStorageKey() { return aiMode === "atlas" ? "horizon_atlas_current_chat_v1" : "horizon_ai_current_chat_v1"; }
+        /* Horizon keeps its original keys; Horizon has a fully separate store. */
+        function aiChatsStorageKey() { return AI_CHATS_STORAGE_KEY; }
+        function aiCurrentChatStorageKey() { return "horizon_ai_current_chat_v1"; }
         function aiLoadChats() {
             try {
                 const storageKey = aiChatsStorageKey();
-                const legacyKey = aiMode === "atlas" ? AI_ATLAS_CHAT_LEGACY_KEY : AI_CHAT_LEGACY_KEY;
+                const legacyKey = AI_CHAT_LEGACY_KEY;
                 const raw = localStorage.getItem(storageKey) || localStorage.getItem(legacyKey);
                 if (raw && !localStorage.getItem(storageKey)) localStorage.setItem(storageKey, raw);
                 const parsed = raw ? JSON.parse(raw) : null;
@@ -25347,8 +25327,33 @@ document.documentElement.classList.toggle(
             chat.updatedAt = Date.now();
             aiPersistChats();
         }
+        let aiChatSelectionMode = false;
+        const aiSelectedChatIds = new Set();
+        function aiUpdateChatSelection() {
+            const live = new Set(aiChats.filter(c => !c.deleted).map(c => c.id));
+            for (const id of aiSelectedChatIds) if (!live.has(id)) aiSelectedChatIds.delete(id);
+            const select = document.getElementById("aiSelectChatsBtn");
+            const all = document.getElementById("aiSelectAllChatsBtn");
+            const remove = document.getElementById("aiDeleteSelectedChatsBtn");
+            if (select) select.textContent = aiChatSelectionMode ? "Cancel selection" : "Select chats";
+            if (all) all.hidden = !aiChatSelectionMode;
+            if (remove) { remove.hidden = !aiChatSelectionMode; remove.disabled = aiBusy || !aiSelectedChatIds.size; remove.textContent = "Delete selected (" + aiSelectedChatIds.size + ")"; }
+        }
+        function aiDeleteSelectedChats() {
+            if (aiBusy || !aiSelectedChatIds.size) return;
+            const ids = new Set(aiSelectedChatIds);
+            if (!window.confirm("Delete " + ids.size + " selected chats? This cannot be undone.")) return;
+            for (const chat of aiChats) if (ids.has(chat.id)) {
+                chat.deleted = true; chat.messages = []; chat.updatedAt = Math.max(Date.now(), (Number(chat.updatedAt) || 0) + 1);
+                if (typeof aiProjectFileContexts !== "undefined") aiProjectFileContexts.delete(chat.id);
+            }
+            if (ids.has(aiCurrentChatId)) aiCurrentChatId = aiChats.find(c => !c.deleted)?.id || "";
+            aiSelectedChatIds.clear(); aiChatSelectionMode = false;
+            aiPersistChats(); aiRenderCurrentChat();
+        }
         let aiChatListRenderSignature = "";
         function aiRenderChatLists() {
+            aiUpdateChatSelection();
             const search = (document.getElementById("aiChatSearch")?.value || "").trim().toLowerCase();
             const pinnedEl = document.getElementById("aiPinnedChatList"), recentEl = document.getElementById("aiRecentChatList");
             if (!pinnedEl || !recentEl) return;
@@ -25357,7 +25362,7 @@ document.documentElement.classList.toggle(
             // Persistence can run repeatedly while a response streams. Do not destroy and
             // recreate the sidebar DOM unless something visible in the list actually changed.
             // In particular, ignore updatedAt and assistant-token changes: they caused flicker.
-            const signature = JSON.stringify({ mode: aiMode, current: aiCurrentChatId, search,
+            const signature = JSON.stringify({ selecting: aiChatSelectionMode, selected: [...aiSelectedChatIds], mode: aiMode, current: aiCurrentChatId, search,
                 chats: filtered.map(c => [c.id, c.title, !!c.pinned,
                     (c.messages || []).filter(m => m.role === "user").slice(-1)[0]?.content || ""]) });
             if (signature === aiChatListRenderSignature) return;
@@ -25379,6 +25384,13 @@ document.documentElement.classList.toggle(
                     addAction("Delete",()=>{if(window.confirm("Delete this chat? This cannot be undone."))aiDeleteChat(chat.id);},"danger");
                     menu.addEventListener("click",event=>{event.stopPropagation();document.querySelectorAll(".ai-chat-actions-menu").forEach(other=>{if(other!==actions)other.hidden=true;});actions.hidden=!actions.hidden;});
                     actions.addEventListener("click",event=>event.stopPropagation());
+                    if (aiChatSelectionMode) {
+                        const checkbox = document.createElement("input"); checkbox.type = "checkbox";
+                        checkbox.checked = aiSelectedChatIds.has(chat.id);
+                        checkbox.setAttribute("aria-label", "Select " + (chat.title || "New chat"));
+                        checkbox.addEventListener("change", () => { if (checkbox.checked) aiSelectedChatIds.add(chat.id); else aiSelectedChatIds.delete(chat.id); aiUpdateChatSelection(); });
+                        item.appendChild(checkbox);
+                    }
                     item.append(open,menu,actions); target.appendChild(item);
                 });
             };
@@ -25438,7 +25450,7 @@ document.documentElement.classList.toggle(
             aiPersistChats(); aiRenderCurrentChat();
         }
         function aiBuildCrossChatContext() {
-            if(aiMode==="atlas"||localStorage.getItem(AI_CHAT_MEMORY_CONTEXT_KEY)==="false")return "";
+            if(localStorage.getItem(AI_CHAT_MEMORY_CONTEXT_KEY)==="false")return "";
             const current=aiCurrentChatId;
             const snippets=aiChats.filter(c=>c.id!==current && c.messages?.length).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).slice(0,3).map(c=>{
                 const lines=c.messages.filter(m=>m.role==="user"||m.role==="assistant").slice(-4).map(m=>(m.role==="user"?"User":"Assistant")+": "+String(m.content).slice(0,500));
@@ -25705,7 +25717,7 @@ document.documentElement.classList.toggle(
             });
 
         /* =====================================================
-           ATLAS TEXT/CODE FILE ATTACHMENTS
+           HORIZON TEXT/CODE FILE ATTACHMENTS
            Files are read in the browser and sent to the Worker only for the
            current request. The Worker does not persist uploaded contents.
            ===================================================== */
@@ -25714,7 +25726,7 @@ document.documentElement.classList.toggle(
         const AI_MAX_TEXT_TOTAL_CHARS = 16000000;
         const AI_TEXT_FILE_EXTENSIONS = new Set(["txt","md","markdown","js","jsx","mjs","cjs","ts","tsx","py","html","htm","css","scss","json","jsonc","yaml","yml","xml","sql","sh","ps1","java","c","h","cpp","hpp","go","rs","php","rb","swift","kt","dart","vue","svelte","csv","log","ini","toml","properties","gradle","dockerfile","gitignore","conf","cfg","env","bat","cmd","psm1","r","ipynb","graphql","gql","proto","tf","hcl","makefile","diff","patch","tex","rst","adoc","properties","lock","manifest"]);
         let aiSelectedFiles = [];
-        // Project file context is kept in memory per Atlas chat (not written to browser storage).
+        // Project file context is kept in memory per Horizon chat (not written to browser storage).
         const aiProjectFileContexts = new Map();
         function aiGetActiveProjectFiles() { return aiProjectFileContexts.get(aiCurrentChatId) || []; }
 
@@ -25788,42 +25800,12 @@ document.documentElement.classList.toggle(
         let aiMammothPromise = null;
         let aiXlsxPromise = null;
         let aiZipLibPromise = null;
-        function aiLoadExternalScript(src, globalName, cacheName) {
-            if (window[globalName]) return Promise.resolve(window[globalName]);
-            if (window[cacheName]) return window[cacheName];
-            window[cacheName] = new Promise((resolve, reject) => {
-                const script = document.createElement("script");
-                script.src = src; script.async = true;
-                script.onload = () => window[globalName] ? resolve(window[globalName]) : reject(new Error(globalName + " loaded without exposing its API."));
-                script.onerror = () => { window[cacheName] = null; reject(new Error("Could not load " + globalName + " (network or content blocker).")); };
-                document.head.appendChild(script);
-            });
-            return window[cacheName];
-        }
-        function aiLoadPdfJs() {
-            if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
-            if (aiPdfJsPromise) return aiPdfJsPromise;
-            aiPdfJsPromise = aiLoadExternalScript("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js", "pdfjsLib", "__atlasPdfJsPromise").then(lib => {
-                lib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-                return lib;
-            }).catch(error => { aiPdfJsPromise = null; throw error; });
-            return aiPdfJsPromise;
-        }
-        async function aiExtractPdfText(file, onProgress) {
-            const lib = await aiLoadPdfJs();
-            const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-            let out = ""; const pages = Math.min(doc.numPages, 200);
-            for (let i = 1; i <= pages; i++) {
-                const page = await doc.getPage(i); const tc = await page.getTextContent();
-                out += "\n--- Page " + i + " ---\n" + tc.items.map(it => it.str).join(" ");
-                if (onProgress) onProgress(i / pages);
-            }
-            if (doc.numPages > pages) out += "\n[Only the first " + pages + " of " + doc.numPages + " pages were read.]";
-            return { text: out.trim(), pages: doc.numPages };
-        }
-        function aiLoadMammoth() { aiMammothPromise = aiMammothPromise || aiLoadExternalScript("https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js", "mammoth", "__atlasMammothPromise"); return aiMammothPromise; }
-        function aiLoadXlsx() { aiXlsxPromise = aiXlsxPromise || aiLoadExternalScript("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js", "XLSX", "__atlasXlsxPromise"); return aiXlsxPromise; }
-        function aiLoadZipLib() { aiZipLibPromise = aiZipLibPromise || aiLoadExternalScript("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js", "JSZip", "__atlasZipPromise"); return aiZipLibPromise; }
+        
+        
+        
+        
+        
+        
         function aiXmlText(xml) {
             const doc = new DOMParser().parseFromString(String(xml || ""), "application/xml");
             if (doc.querySelector("parsererror")) throw new Error("The document contains malformed XML.");
@@ -25832,393 +25814,30 @@ document.documentElement.classList.toggle(
             const chosen = textNodes.length ? textNodes : nodes;
             return chosen.map(n => n.textContent || "").join(" ").replace(/\s+/g, " ").trim() || String(doc.documentElement && doc.documentElement.textContent || "").replace(/\s+/g, " ").trim();
         }
-        async function aiExtractOfficeText(file, ext) {
-            const bytes = await file.arrayBuffer();
-            if (ext === "docx") {
-                const mammoth = await aiLoadMammoth();
-                const result = await mammoth.extractRawText({ arrayBuffer: bytes });
-                return result.value || "";
-            }
-            if (ext === "xlsx" || ext === "xls" || ext === "xlsm" || ext === "ods") {
-                if (ext === "ods") {
-                    const JSZip = await aiLoadZipLib(); const zip = await JSZip.loadAsync(bytes);
-                    const entry = zip.file("content.xml"); if (!entry) throw new Error("ODS archive has no content.xml.");
-                    return aiXmlText(await entry.async("text"));
-                }
-                const XLSX = await aiLoadXlsx(); const book = XLSX.read(bytes, { type: "array", cellDates: true });
-                return book.SheetNames.map(name => "--- Sheet: " + name + " ---\n" + XLSX.utils.sheet_to_csv(book.Sheets[name])).join("\n\n");
-            }
-            if (["pptx", "odt", "odp", "epub"].includes(ext)) {
-                const JSZip = await aiLoadZipLib(); const zip = await JSZip.loadAsync(bytes); const names = Object.keys(zip.files);
-                let selected = [];
-                if (ext === "pptx") selected = names.filter(n => /^ppt\/slides\/slide\d+\.xml$/i.test(n)).sort();
-                else if (ext === "epub") selected = names.filter(n => /\.(xhtml|html|htm)$/i.test(n)).sort();
-                else selected = names.filter(n => /content\.xml$/i.test(n));
-                const chunks = [];
-                for (const name of selected.slice(0, 300)) {
-                    const xml = await zip.file(name).async("text");
-                    let text;
-                    if (ext === "epub") {
-                        const htmlDoc = new DOMParser().parseFromString(xml, "text/html");
-                        htmlDoc.querySelectorAll("script,style,nav,svg").forEach(node => node.remove());
-                        text = htmlDoc.body.textContent || "";
-                    } else text = aiXmlText(xml);
-                    if (text.trim()) chunks.push("--- " + name + " ---\n" + text.trim());
-                }
-                return chunks.join("\n\n");
-            }
-            if (ext === "rtf") {
-                const raw = new TextDecoder("windows-1252").decode(bytes);
-                return raw.replace(/\\'[0-9a-f]{2}/gi, " ").replace(/\\[a-z]+-?\d* ?/gi, " ").replace(/[{}]/g, "").replace(/\s+/g, " ").trim();
-            }
-            throw new Error("No document extractor is registered for ." + ext + ".");
-        }
+        
 
-        async function aiAddTextFiles(fileList) {
-            const incoming = Array.from(fileList || []);
-            if (!incoming.length) return;
-            const additions = []; const problems = [];
-            try {
-                for (let n = 0; n < incoming.length; n++) {
-                    const file = incoming[n];
-                    aiSetFileStatus("Reading " + file.name + " (" + (n + 1) + " of " + incoming.length + ")…", { progress: n / incoming.length });
-                    try {
-                        const ext = aiFileExt(file.name);
-                        if (/^image\//.test(file.type) || ["png","jpg","jpeg","webp","gif"].includes(ext)) {
-                            if (aiSelectedImage) throw new Error("Only one image can be attached at a time. Remove the current image first.");
-                            if (!/^image\/(png|jpe?g|webp|gif)$/.test(file.type)) throw new Error(file.name + ": unsupported image type. Use PNG, JPEG, WebP or GIF.");
-                            aiSelectedImage = await aiPrepareImage(file); aiShowImagePreview(aiSelectedImage.previewUrl);
-                            continue;
-                        }
-                        if (ext === "pdf" || file.type === "application/pdf") {
-                            if (file.size > AI_MAX_PDF_BYTES) throw new Error(file.name + " is larger than 12 MB. Split the PDF.");
-                            let res;
-                            try { res = await aiExtractPdfText(file, (f) => aiSetFileStatus("Extracting text from " + file.name + "…", { progress: f })); }
-                            catch (e) { throw new Error(file.name + ": could not extract PDF text (" + (e && e.message || "unknown error") + "). The file was NOT attached."); }
-                            if (!res.text || res.text.replace(/--- Page \d+ ---/g, "").trim().length < 20) throw new Error(file.name + " has no extractable text (likely scanned). OCR is not available in this build; convert it to searchable PDF or attach page images.");
-                            additions.push({ name: file.name + ".txt", path: String(file.webkitRelativePath || file.name).replace(/\\/g, "/") + ".txt", mimeType: "text/plain", content: res.text, size: file.size, note: res.pages + " pages, text extracted" });
-                            continue;
-                        }
-                        if (["docx", "xlsx", "xls", "xlsm", "pptx", "odt", "ods", "odp", "epub", "rtf"].includes(ext)) {
-                            if (file.size > AI_MAX_PDF_BYTES) throw new Error(file.name + " is larger than 12 MB. Split or export a smaller document.");
-                            aiSetFileStatus("Extracting document contents from " + file.name + "…", { progress: (n + 0.5) / incoming.length });
-                            const extracted = await aiExtractOfficeText(file, ext);
-                            if (!extracted.trim()) throw new Error(file.name + " contains no extractable text.");
-                            additions.push({ name: file.name + ".txt", path: String(file.webkitRelativePath || file.name).replace(/\\/g, "/") + ".txt", mimeType: "text/plain", content: extracted, size: file.size, note: ext.toUpperCase() + " contents extracted" });
-                            continue;
-                        }
-                        if (file.size > AI_MAX_TEXT_FILE_BYTES) throw new Error(file.name + " is larger than " + aiFormatBytes(AI_MAX_TEXT_FILE_BYTES) + ". Split it into smaller files.");
-                        const content = await file.text();
-                        const nulCount = (content.match(/\u0000/g) || []).length;
-                        const controlCount = (content.match(/[\u0001-\u0008\u000B\u000C\u000E-\u001F]/g) || []).length;
-                        if (nulCount || controlCount > Math.max(8, content.length * 0.01)) {
-                            throw new Error(file.name + " is a binary format that Atlas cannot decode directly. Supported document extraction: PDF, DOCX, XLS/XLSX, PPTX, ODT/ODS/ODP and EPUB; images are supported separately.");
-                        }
-                        additions.push({ name: file.name, path: String(file.webkitRelativePath || file.name).replace(/\\/g, "/"), mimeType: file.type || "text/plain", content, size: file.size });
-                    } catch (e) { problems.push(String(e && e.message || "Could not read " + file.name)); }
-                }
-                if (aiSelectedFiles.length + additions.length > AI_MAX_TEXT_FILES) { problems.push("Attach up to " + AI_MAX_TEXT_FILES + " files at a time; extra files were not added."); additions.length = Math.max(0, AI_MAX_TEXT_FILES - aiSelectedFiles.length); }
-                let total = aiSelectedFiles.reduce((sum, f) => sum + f.content.length, 0);
-                const accepted = [];
-                for (const f of additions) { if (total + f.content.length > AI_MAX_TEXT_TOTAL_CHARS) { problems.push(f.name + " was skipped: combined file text would exceed the configured combined-text limit."); continue; } total += f.content.length; accepted.push(f); }
-                aiSelectedFiles = aiSelectedFiles.concat(accepted);
-                // Keep a working copy for this chat so Atlas can inspect and revise
-                // the same project files over multiple turns in this page session.
-                if (accepted.length && aiCurrentChatId) {
-                    const prior = aiGetActiveProjectFiles();
-                    const merged = new Map(prior.concat(accepted).map(f => [aiSafeRelativePath(f.path || f.name), f]));
-                    aiProjectFileContexts.set(aiCurrentChatId, Array.from(merged.values()));
-                }
-            } finally {
-                aiFileStatus = null; aiRenderFilePreview();
-            }
-            if (problems.length) { aiSetFileStatus(problems.join(" "), { error: true }); const err = new Error(problems.join("\n")); err.aiReported = true; throw err; }
-        }
-
+        async function aiAddTextFiles(fileList) { aiAppendTextMessage("Please paste text into your message or use the image attachment button.", true); }
         function aiClearSelectedFiles() {
             aiSelectedFiles = []; aiFileStatus = null; aiOpenChipPreviews.clear();
             const input = document.getElementById("aiFileInput"); if (input) input.value = "";
             aiRenderFilePreview();
         }
 
-        function aiIsFileWorkRequest(text) {
-            const value = String(text || "").toLowerCase();
-            return /\b(create|make|generate|write|edit|modify|update|debug|fix|review|explain|inspect|trace|analy[sz]e|refactor|build|send|export|download|attach|package)\b.{0,120}\b(file|files|code|script|project|app|component|function|bug|error|html|css|javascript|python|worker|repository|repo|calculator|website|landing page|page|site|dashboard|tool|game|bot|frontend|backend|ui|interface|application|zip)\b/.test(value) ||
-                /\b(file|files|code|script|project|component|function|bug|error|calculator|website|landing page|page|site|dashboard|tool|game|bot|frontend|backend|ui|interface|application|zip)\b.{0,90}\b(create|make|generate|write|edit|modify|update|debug|fix|review|explain|inspect|trace|analy[sz]e|refactor|send|export|download|attach|package)\b/.test(value);
-        }
+        
 
-        // A file can be attached for explanation/review without asking Atlas to
+        // A file can be attached for explanation/review without asking Horizon to
         // generate a replacement. Only actual output/edit requests use the JSON
         // file-delivery contract; attached files are still included as context.
-        function aiIsFileDeliveryRequest(text, files) {
-            const value = String(text || "").toLowerCase();
-            const target = /\b(file|files|code|script|project|app|component|function|html|css|javascript|python|worker|repository|repo|website|page|site|dashboard|tool|game|bot|frontend|backend|ui|interface|application)\b/.test(value);
-            const outputVerb = /\b(create|make|generate|write|edit|modify|update|fix|debug|repair|refactor|build|save|send|export|download|package|produce|rewrite)\b/.test(value);
-            if (target && outputVerb) return true;
-            return Array.isArray(files) && files.length > 0 && /\b(debug|fix|repair|refactor|modify|edit|update|rewrite|improve|optimize|make|create|generate|write|build)\b/.test(value);
-        }
+        
 
-        function aiInferFileOperation(text, files) {
-            if (!files.length && /\b(create|make|generate|write)\b/i.test(text)) return "create";
-            if (/\b(debug|bug|error|crash|broken|not working)\b/i.test(text)) return "debug";
-            if (/\b(edit|modify|update|change|refactor|fix)\b/i.test(text)) return "edit";
-            if (/\b(review|audit|analy[sz]e|explain)\b/i.test(text)) return "review";
-            return files.length ? "analyze" : "create";
-        }
+        
 
         function aiSafeRelativePath(value) {
             const parts = String(value || "generated-file.txt").replace(/\\/g, "/").split("/").filter(part => part && part !== "." && part !== "..");
             return parts.map(part => part.replace(/[^a-zA-Z0-9._ -]/g, "_")).join("/").slice(0, 220) || "generated-file.txt";
         }
 
-        function aiExtractPartialJsonString(raw, key) {
-            const pattern = new RegExp('"' + String(key).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + '"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)', "s");
-            const match = pattern.exec(String(raw || ""));
-            if (!match) return "";
-            let encoded = match[1];
-            // A streamed escape may be split across chunks; discard only the incomplete suffix.
-            while (encoded.endsWith("\\")) encoded = encoded.slice(0, -1);
-            try { return JSON.parse('"' + encoded + '"'); } catch (_) { return ""; }
-        }
-
-        function aiParseStructuredFileResult(raw, requestText = "") {
-            const original = String(raw || "");
-            let text = original.replace(/\r\n?/g, "\n").trim();
-            // Some providers wrap the entire marker protocol in one Markdown fence.
-            // Unwrap only a single outer fence; never strip fences from file contents.
-            const outerFence = /^```(?:text|markdown)?[ \t]*\n([\s\S]*?)\n```[ \t]*$/i.exec(text);
-            if (outerFence) text = outerFence[1].trim();
-            if (!text) return { error: "parse-error", diagnostic: "The model response was empty after stream completion.", files: [], response: "" };
-            const parseFailure = (reason, extra = {}) => ({ error: "parse-error", diagnostic: reason, files: [], response: "", ...extra });
-
-            const mimeFor = (name) => {
-                const ext = String(name).split(".").pop().toLowerCase();
-                return ({
-                    html: "text/html;charset=utf-8", htm: "text/html;charset=utf-8",
-                    css: "text/css;charset=utf-8", js: "text/javascript;charset=utf-8",
-                    mjs: "text/javascript;charset=utf-8", cjs: "text/javascript;charset=utf-8",
-                    ts: "text/plain;charset=utf-8", tsx: "text/plain;charset=utf-8",
-                    jsx: "text/plain;charset=utf-8", json: "application/json;charset=utf-8",
-                    md: "text/markdown;charset=utf-8", txt: "text/plain;charset=utf-8",
-                    py: "text/x-python;charset=utf-8", xml: "application/xml;charset=utf-8",
-                    svg: "image/svg+xml", csv: "text/csv;charset=utf-8",
-                    yml: "text/yaml;charset=utf-8", yaml: "text/yaml;charset=utf-8",
-                    pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xls: "application/vnd.ms-excel",
-                    pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation", odt: "application/vnd.oasis.opendocument.text",
-                    ods: "application/vnd.oasis.opendocument.spreadsheet", odp: "application/vnd.oasis.opendocument.presentation",
-                    epub: "application/epub+zip", rtf: "application/rtf", zip: "application/zip"
-                })[ext] || "text/plain;charset=utf-8";
-            };
-
-            // Parse marker lines independently instead of relying on one brittle
-            // multiline regex. This tolerates harmless escaping/attribute-order
-            // variations while preserving every byte of the file body.
-            // Normalize a common provider formatting defect: some models append
-            // the first source line immediately after the closing >>> of the
-            // opening marker. Split that line at the marker boundary so the
-            // parser can recover the file without altering its source bytes.
-            const normalizeMarkerLine = (line) => String(line)
-                .replace(/\\(?=<)/g, "")
-                .replace(/\\\s*$/g, "")
-                .replace(/&lt;/gi, "<")
-                .replace(/&gt;/gi, ">");
-            // IMPORTANT: normalizeMarkerLine is initialized before this map runs.
-            // The previous order triggered a temporal-dead-zone ReferenceError on
-            // every marker-based file response, outside the network error handler.
-            const lines = text.split("\n").flatMap((line) => {
-                const normalized = normalizeMarkerLine(line);
-                const inlineOpening = /^(\s*<{3}\s*ATLAS_FILE\b.*?\s*>{1,3})([\s\S]+)$/i.exec(normalized);
-                return inlineOpening ? [inlineOpening[1], inlineOpening[2]] : [line];
-            });
-            const markerFiles = [];
-            let responseLines = [];
-            let active = null;
-            let markerSeen = false;
-            let markerChars = 0;
-            // Accept two or three closing brackets: some streamed/exported
-            // responses lose one trailing ">" from the opening marker.
-            const startLine = /^\s*<{3}\s*ATLAS_FILE\b(.*?)\s*>{1,3}\s*$/i;
-            const endLine = /^\s*<{3}\s*END_ATLAS_FILE\s*>{1,3}\s*$/i;
-
-            for (const line of lines) {
-                if (!active) {
-                    const markerLine = normalizeMarkerLine(line);
-                    const match = startLine.exec(markerLine);
-                    if (!match) {
-                        if (!markerSeen) responseLines.push(line);
-                        continue;
-                    }
-                    markerSeen = true;
-                    const attrs = match[1] || "";
-                    const getAttr = (key) => {
-                        const re = new RegExp("\\b" + key + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i");
-                        const found = re.exec(attrs);
-                        return found ? (found[1] ?? found[2] ?? found[3] ?? "") : "";
-                    };
-                    const rawName = getAttr("name");
-                    const actionValue = getAttr("action").toLowerCase();
-                    const mime = getAttr("mime");
-                    if (!rawName.trim()) return parseFailure("An ATLAS_FILE opening marker was found, but its name attribute was missing or malformed.", { markerCount: markerFiles.length + 1 });
-                    // The browser file-work endpoint receives file contents in the
-                    // request; it has no follow-up read-request round trip. Never
-                    // misinterpret a model's action="read" request as a new file.
-                    if (actionValue === "read") {
-                        return {
-                            error: "read-request",
-                            requestedPath: aiSafeRelativePath(rawName),
-                            files: [],
-                            response: ""
-                        };
-                    }
-                    if (actionValue !== "create" && actionValue !== "edit") return parseFailure("The file " + rawName + " used unsupported action='" + (actionValue || "(missing)") + "'. Expected create or edit.", { fileName: rawName });
-                    active = {
-                        name: aiSafeRelativePath(rawName),
-                        action: actionValue,
-                        mimeType: mime.slice(0, 120) || mimeFor(rawName),
-                        encoding: getAttr("encoding").toLowerCase(),
-                        contentLines: []
-                    };
-                    continue;
-                }
-
-                if (endLine.test(normalizeMarkerLine(line))) {
-                    const content = active.contentLines.join("\n");
-                    if (!content.trim()) return parseFailure("The file " + active.name + " had an opening and closing marker but contained no file content.", { fileName: active.name });
-                    let bytes = null;
-                    if (active.encoding === "base64") {
-                        try {
-                            const compact = content.replace(/\s+/g, "");
-                            if (!compact || compact.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(compact)) throw new Error("Invalid base64 alphabet or padding.");
-                            const binary = atob(compact);
-                            bytes = new Uint8Array(binary.length);
-                            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-                        } catch (binaryError) {
-                            return parseFailure("The binary file " + active.name + " contains invalid base64 data: " + String(binaryError && binaryError.message || binaryError).slice(0, 180), { fileName: active.name, validation: "base64" });
-                        }
-                    } else if (/\.html?$/i.test(active.name) && typeof DOMParser !== "undefined") {
-                        // HTML parsing is structural only. Do not use eval/new Function:
-                        // that violates strict CSP and is unsafe for untrusted output.
-                        try {
-                            const parsedHtml = new DOMParser().parseFromString(content, "text/html");
-                            if (parsedHtml.querySelector("parsererror")) throw new Error("HTML parser reported malformed markup.");
-                        } catch (validationError) {
-                            return parseFailure("The generated HTML file " + active.name + " could not be structurally inspected: " + String(validationError && validationError.message || validationError).slice(0, 180), { fileName: active.name, validation: "html-structure" });
-                        }
-                    }
-                    markerChars += bytes ? bytes.byteLength : content.length;
-                    if (markerFiles.length >= AI_MAX_TEXT_FILES ||
-                        (bytes ? bytes.byteLength : content.length) > AI_MAX_TEXT_TOTAL_CHARS ||
-                        markerChars > AI_MAX_TEXT_TOTAL_CHARS) return parseFailure("The file package exceeded the browser's file-count or total-size safety limit.", { fileName: active.name, fileCount: markerFiles.length + 1, contentChars: bytes ? bytes.byteLength : content.length, totalChars: markerChars });
-                    markerFiles.push({
-                        name: active.name,
-                        action: active.action,
-                        mimeType: active.mimeType,
-                        explanation: "",
-                        chunkIndex: null,
-                        content: bytes ? "" : content,
-                        bytes
-                    });
-                    active = null;
-                    continue;
-                }
-
-                // A nested start marker before an end marker means the previous
-                // file was truncated. Never package a partial file as complete.
-                if (startLine.test(normalizeMarkerLine(line))) return parseFailure("A second ATLAS_FILE opening marker appeared before the previous file was closed. The previous file is incomplete.", { fileName: active.name, completedFiles: markerFiles.length });
-                active.contentLines.push(line);
-            }
-
-            if (active) return parseFailure("The response ended before the closing <<<END_ATLAS_FILE>>> marker for " + active.name + ". The file may have been truncated.", { fileName: active.name, completedFiles: markerFiles.length, partialChars: active.contentLines.join("\n").length });
-            if (markerFiles.length) {
-                let response = responseLines.join("\n").trim();
-                response = response.replace(/^ATLAS_RESPONSE:\s*/i, "");
-                response = response.replace(/^```(?:text)?\s*/i, "").replace(/\s*```$/, "").trim();
-                return {
-                    response: response.slice(0, 20000) || "I prepared the requested file.",
-                    files: markerFiles,
-                    notes: []
-                };
-            }
-
-            if (markerSeen) return parseFailure("An ATLAS_FILE marker was detected, but no complete file block could be extracted. Check marker spelling, attributes, and closing marker.", { completedFiles: markerFiles.length });
-            const malformedMarkerLine = lines.find(line => /ATLAS_FILE|END_ATLAS_FILE/i.test(line));
-            if (malformedMarkerLine) return parseFailure("The response contains text resembling an Atlas file marker, but the marker is not on a valid standalone line: " + malformedMarkerLine.slice(0, 180));
-
-            // Backward compatibility: accept the previous JSON package format.
-            let jsonText = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-            let value = null;
-            try { value = JSON.parse(jsonText); } catch (_) {
-                const first = jsonText.indexOf("{");
-                const last = jsonText.lastIndexOf("}");
-                if (first >= 0 && last > first) {
-                    try { value = JSON.parse(jsonText.slice(first, last + 1)); } catch (_) {}
-                }
-            }
-            if (value && typeof value === "object" && !Array.isArray(value) && Array.isArray(value.files)) {
-                const files = [];
-                let totalChars = 0;
-                for (const item of value.files.slice(0, AI_MAX_TEXT_FILES)) {
-                    if (!item || typeof item.content !== "string") continue;
-                    const rawName = item.name || item.path || item.filename || item.fileName;
-                    if (typeof rawName !== "string" || !rawName.trim()) continue;
-                    const content = item.content;
-                    totalChars += content.length;
-                    if (!content.trim() || content.length > AI_MAX_TEXT_TOTAL_CHARS || totalChars > AI_MAX_TEXT_TOTAL_CHARS) return null;
-                    files.push({
-                        name: aiSafeRelativePath(item.path || rawName),
-                        action: item.action === "edit" ? "edit" : "create",
-                        mimeType: String(item.mimeType || mimeFor(rawName)).slice(0, 120),
-                        explanation: String(item.explanation || "").slice(0, 1000),
-                        chunkIndex: Number.isInteger(item.chunkIndex) ? item.chunkIndex : null,
-                        content
-                    });
-                }
-                const response = value.response ?? value.message ?? value.summary ?? "";
-                if (files.length && typeof response === "string") {
-                    return { response: response.slice(0, 20000), files, notes: Array.isArray(value.notes) ? value.notes.map(x => String(x).slice(0, 1000)).slice(0, 20) : [] };
-                }
-            }
-
-            // Recovery path for models that ignore the marker contract but return
-            // one complete fenced source file. Only used when the user explicitly
-            // requested file delivery; source text itself is never auto-unescaped.
-            const fence = /```([a-zA-Z0-9_+-]*)[ \t]*\n([\s\S]*?)\n```/g;
-            const fenced = [];
-            let fenceMatch;
-            while ((fenceMatch = fence.exec(text)) !== null) {
-                if (fenceMatch[2].trim()) fenced.push({ language: fenceMatch[1].toLowerCase(), content: fenceMatch[2], index: fenceMatch.index });
-            }
-            if (fenced.length === 1) {
-                const languageExt = {
-                    html: "html", htm: "html", css: "css", javascript: "js", js: "js",
-                    typescript: "ts", ts: "ts", python: "py", py: "py", json: "json",
-                    xml: "xml", svg: "svg", markdown: "md", md: "md", bash: "sh",
-                    sh: "sh", sql: "sql", yaml: "yml", yml: "yml", text: "txt", txt: "txt"
-                };
-                const ext = languageExt[fenced[0].language] || "txt";
-                const requested = String(requestText || "");
-                const filenameMatch = /(?:^|\s)([a-zA-Z0-9_.-]+\.[a-zA-Z0-9]{1,8})(?=$|[\s,;:)])/i.exec(requested);
-                const name = aiSafeRelativePath(filenameMatch ? filenameMatch[1] : ("generated-file." + ext));
-                const beforeFence = text.slice(0, fenced[0].index).trim();
-                const response = beforeFence.replace(/^ATLAS_RESPONSE:\s*/i, "").slice(0, 20000);
-                const content = fenced[0].content;
-                if (content.length && content.length <= AI_MAX_TEXT_TOTAL_CHARS) {
-                    return {
-                        response: response || "I prepared the requested file. The model omitted the explicit file markers, so I recovered its single complete code block.",
-                        files: [{ name, action: /\b(edit|modify|update|replace|fix)\b/i.test(requested) ? "edit" : "create", mimeType: mimeFor(name), explanation: "Recovered from one complete fenced code block; review before use.", chunkIndex: null, content }],
-                        notes: ["The model did not follow the structured marker protocol; one fenced code block was recovered."]
-                    };
-                }
-            }
-            return parseFailure("No complete Atlas file block, supported JSON package, or single fenced source file was found in the response.", { responseChars: text.length, markerSeen: markerSeen });
-        }
-        function aiDownloadBlob(blob, filename) {
-            const url = URL.createObjectURL(blob); const a = document.createElement("a");
-            a.href = url; a.download = filename; a.rel = "noopener"; a.style.display = "none";
-            document.body.appendChild(a); a.click(); a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 60000);
-        }
+        
 
         function aiRenderGeneratedFiles(files, anchor) {
             if (!Array.isArray(files) || !files.length || !anchor) return;
@@ -26460,7 +26079,7 @@ document.documentElement.classList.toggle(
             const next = { ...aiSettings, tone: get("aiToneSelect"), detail: get("aiDetailSelect"), memory: get("aiMemoryInput").slice(0,3000), permission: get("aiPermissionSelect"), rules: get("aiRulesInput").slice(0,2000), maxTokens: get("aiMaxTokensSelect") || "auto", projectContext: get("aiProjectContextInput").slice(0,12000) };
             /* the model select only reflects the saved choice once the catalogue has loaded */
             const picked = get("aiModelSelect") || "auto";
-            if (aiModelCatalog.loaded || picked === "auto") { if (aiMode === "atlas") next.atlasModel = picked; else next.model = picked; }
+            if (aiModelCatalog.loaded || picked === "auto") { next.model = picked; }
             aiSettings = next;
             aiPersistSettings();
         }
@@ -26494,15 +26113,14 @@ document.documentElement.classList.toggle(
         /* =====================================================
            WORKER CONTRACT
            GET {AI_ENDPOINT}/models?mode=horizon -> Gemini catalogue
-           GET {AI_ENDPOINT}/models?mode=atlas   -> NVIDIA catalogue
            POST {AI_ENDPOINT}                    -> normalized SSE stream
-           Horizon requests are Gemini-only; Atlas requests are NVIDIA-only.
+           Horizon requests are Gemini-only; Horizon requests are NVIDIA-only.
            The Worker owns both provider keys and discovers models directly from each provider catalogue.
            There is no APInex/Puter routing and no cross-provider fallback.
            ===================================================== */
 
         function aiModeStr(key) {
-            return aiMode === "atlas" ? aiT("atlas" + key.charAt(0).toUpperCase() + key.slice(1)) : aiT(key);
+            return aiT(key);
         }
 
         function aiPersistSettings() {
@@ -26527,16 +26145,7 @@ document.documentElement.classList.toggle(
         }
 
         /* ---------- unified provider adapter layer ---------- */
-        async function aiAtlasAuthorizationHeaders() {
-            if (typeof window.__horizonGetFirebaseIdToken !== "function") {
-                throw new Error("Horizon Firebase authentication is still initializing. Wait a moment and try again.");
-            }
-            const token = await window.__horizonGetFirebaseIdToken();
-            if (typeof token !== "string" || !token.trim()) {
-                throw new Error("Sign in to your Horizon account to use Atlas AI.");
-            }
-            return { "Authorization": "Bearer " + token };
-        }
+        
 
         function aiIsArchiveFile(file) {
             return !!file && (/\.zip$/i.test(String(file.name || "")) || /^application\/(x-)?zip(-compressed)?$/i.test(String(file.type || "")));
@@ -26550,7 +26159,7 @@ document.documentElement.classList.toggle(
             const archives = files.filter(aiIsArchiveFile);
             const ordinary = files.filter((f) => !aiIsArchiveFile(f));
             if (archives.length) {
-                aiAppendTextMessage("Atlas no longer uses project ZIPs or GitHub execution. Please extract the archive on your device and attach the specific source files you want me to inspect or fix. No ZIP was uploaded.", true);
+                aiAppendTextMessage("Horizon no longer uses project ZIPs or GitHub execution. Please extract the archive on your device and attach the specific source files you want me to inspect or fix. No ZIP was uploaded.", true);
             }
             if (ordinary.length) await aiAddTextFiles(ordinary);
         }
@@ -26609,17 +26218,15 @@ document.documentElement.classList.toggle(
             }
             // A legacy Worker may ignore ?mode= and return its old Claude/APInex catalogue.
             // Require the dynamic-catalogue contract; block legacy Claude/APInex catalogues.
-            const expectedProviderName = expectedMode === "atlas" ? "Atlas" : "Google Gemini";
-            const expectedCatalogueSource = expectedMode === "atlas" ? "atlas-multi-provider" : "provider-api";
+            const expectedProviderName = "Google Gemini";
+            const expectedCatalogueSource = "provider-api";
             // Do not couple frontend releases to a specific Worker build number.
-            // Atlas is a combined catalogue, but every model retains its provider identity.
+            // Horizon is a combined catalogue, but every model retains its provider identity.
             if (data.mode !== expectedMode || String(data.provider || "").toLowerCase() !== expectedProviderName.toLowerCase() || data.catalogueSource !== expectedCatalogueSource) {
                 throw new Error("The Worker returned an unexpected model catalogue for " + expectedProviderName + ". Check the provider mode and catalogue response.");
             }
             const normalized = data.models
-                .map(m => expectedMode === "atlas"
-                    ? aiNormalizeWorkerModel(m, "Atlas", String(m && m.providerGroup || (String(m && m.id || "").startsWith("coarena::") ? "coarena" : "nvidia")))
-                    : aiNormalizeWorkerModel(m, expectedProviderName, expectedProvider))
+                .map(m => aiNormalizeWorkerModel(m, expectedProviderName, expectedProvider))
                 .filter(Boolean);
             if (data.models.length && !normalized.length) {
                 throw new Error("The Worker returned models, but none belong to " + expectedProviderName + ". Check the provider API response and deployed Worker.");
@@ -26644,26 +26251,9 @@ document.documentElement.classList.toggle(
             }
         };
 
-        const nvidiaAdapter = {
-            async getModels(verify = false) {
-                const authHeaders = await aiAtlasAuthorizationHeaders();
-                const verifyQuery = verify ? "&verify=1" : "";
-                const res = await fetch(AI_NVIDIA_MODELS_URL + verifyQuery, { method: "GET", headers: { "Accept": "application/json", ...authHeaders }, cache: "no-store", signal: AbortSignal.timeout(150000) });
-                let data = null; try { data = await res.json(); } catch (_) {}
-                if (!res.ok) {
-                    const err = new Error((data && (data.message || data.error)) || "NVIDIA model catalogue unavailable (HTTP " + res.status + ").");
-                    err.aiInfo = aiErrorInfo(res.status, data); err.aiInfo.provider = "nvidia"; throw err;
-                }
-                const models = aiValidateModelCatalogue(data, "atlas", "nvidia", res.status);
-                return { models, usage: String(data.costPolicy || "NVIDIA NIM + optional CoArena catalogue") + (data.providerStatus ? " · NVIDIA: " + (data.providerStatus.nvidia ? "configured" : "not configured") + " · CoArena: " + (data.providerStatus.coarena ? "configured" : "not configured") : ""), status: "configured", defaultModel: data.defaultModel || "auto", message: data.message || null, providerStatus: data.providerStatus || {} };
-            },
-            async sendMessage(requestBody, signal) {
-                const authHeaders = await aiAtlasAuthorizationHeaders();
-                return fetch(AI_ENDPOINT, { method: "POST", headers: { "Content-Type": "application/json", "Accept": "text/event-stream", ...authHeaders }, body: JSON.stringify({ ...requestBody, mode: "atlas" }), signal });
-            }
-        };
+        
 
-        const aiProviderAdapters = { gemini: geminiAdapter, nvidia: nvidiaAdapter };
+        const aiProviderAdapters = { gemini: geminiAdapter };
 
         function aiSetProviderCard(provider, state, detail) {
             const id = provider === "gemini" ? "aiProviderStatusGemini" : provider === "coarena" ? "aiProviderStatusCoarena" : "aiProviderStatusNvidia";
@@ -26680,11 +26270,7 @@ document.documentElement.classList.toggle(
             const selected = candidates.sort((a,b) => {
                 const rank = m => {
                     const id = String(m.id || "").toLowerCase();
-                    if (aiMode === "atlas") {
-                        if (m.providerGroup === "nvidia") return /coder|code|nemotron|qwen|deepseek/.test(id) ? 0 : 1;
-                        if (m.providerGroup === "coarena") return /claude-sonnet-5-5|claude-opus-5-5|gpt-6-astra|deepseek-v4/.test(id) ? 2 : 3;
-                        return 4;
-                    }
+                    
                     return /gemini.*flash/.test(id) ? 0 : /gemini.*pro/.test(id) ? 1 : 2;
                 };
                 return rank(a) - rank(b) || a.name.localeCompare(b.name);
@@ -26706,14 +26292,14 @@ document.documentElement.classList.toggle(
             aiRenderModelOptions();
 
             const task = (async () => {
-                const provider = requestMode === "atlas" ? "nvidia" : "gemini";
+                const provider = "gemini";
                 try {
-                    const result = await (provider === "nvidia" ? nvidiaAdapter.getModels(requestMode === "atlas" && force) : geminiAdapter.getModels());
+                    const result = await (geminiAdapter.getModels());
                     if (requestId !== aiModelCatalog.requestId || requestMode !== aiMode) return;
                     const expectedGroups = provider === "nvidia" ? ["nvidia", "coarena"] : ["googlegemini"];
                     aiModelCatalog.models = (result.models || []).filter(m => m && expectedGroups.includes(m.providerGroup));
                     aiModelCatalog.defaultModel = aiModelCatalog.models.some(m => m.id === result.defaultModel) ? result.defaultModel : "auto";
-                    aiModelCatalog.provider = provider === "nvidia" ? "Atlas multi-provider" : "Google Gemini";
+                    aiModelCatalog.provider = provider === "nvidia" ? "Horizon multi-provider" : "Google Gemini";
                     aiModelCatalog.usage[provider] = result.usage || "";
                     aiModelCatalog.providerStatus[provider] = "configured";
                     if (provider === "nvidia") {
@@ -26725,7 +26311,7 @@ document.documentElement.classList.toggle(
                     aiModelCatalog.mode = requestMode;
                     aiModelCatalog.at = Date.now();
                     aiModelCatalog.lastRefreshAt = aiModelCatalog.at;
-                    const prefKey = requestMode === "atlas" ? "atlasModel" : "model";
+                    const prefKey = "model";
                     const saved = String(aiSettings[prefKey] || "auto").replace(/^nvidia::/, "");
                     if (saved !== "auto" && !aiModelCatalog.models.some(m => m.id === saved && m.available === true && (m.selectable === true || m.verifiedWorking === true))) {
                         aiSettings[prefKey] = "auto";
@@ -26733,7 +26319,7 @@ document.documentElement.classList.toggle(
                     }
                     aiSetProviderCard(provider, "connected", aiModelCatalog.usage[provider] || "Authenticated provider catalogue available.");
                     if (provider === "nvidia") aiSetProviderCard("gemini", "unknown", "Used by Horizon mode.");
-                    else aiSetProviderCard("nvidia", "unknown", "Used by Atlas mode.");
+                    else aiSetProviderCard("nvidia", "unknown", "Used by Horizon mode.");
                     if (!aiModelCatalog.models.length) throw new Error(result.message || ("The authenticated " + (provider === "nvidia" ? "NVIDIA" : "Gemini") + " catalogue returned no available chat models."));
                 } catch (e) {
                     if (requestId !== aiModelCatalog.requestId || requestMode !== aiMode) return;
@@ -26757,7 +26343,7 @@ document.documentElement.classList.toggle(
         }
 
         function aiUpdateProviderUI() {
-            const provider = aiMode === "atlas" ? "nvidia" : "gemini";
+            const provider = "gemini";
             const usageEl = document.getElementById("aiProviderUsageHint");
             const refreshText = aiModelCatalog.lastRefreshAt ? "Last refreshed: " + new Date(aiModelCatalog.lastRefreshAt).toLocaleTimeString() : "Models have not been refreshed yet.";
             if (usageEl) usageEl.textContent = (aiModelCatalog.usage[provider] || "") + (aiModelCatalog.usage[provider] ? " · " : "") + refreshText;
@@ -26766,13 +26352,13 @@ document.documentElement.classList.toggle(
         }
 
         function aiSelectedModelPref() {
-            return (aiMode === "atlas" ? aiSettings.atlasModel : aiSettings.model) || "auto";
+            return (aiSettings.model) || "auto";
         }
 
         /*
          * Canonical model IDs are part of the routing contract:
          *   <Gemini model ID> -> Gemini Worker route in Horizon mode
-         *   <NVIDIA model ID> -> NVIDIA Worker route in Atlas mode
+         *   <NVIDIA model ID> -> NVIDIA Worker route in Horizon mode
          *
          * Older saved preferences may contain a legacy nvidia:: prefix; it is
          * normalized before the request. Provider selection follows the mode.
@@ -26810,7 +26396,7 @@ document.documentElement.classList.toggle(
 
         function aiSetModelPref(id) {
             const canonical = aiCanonicalizeModelId(id);
-            if (aiMode === "atlas") aiSettings.atlasModel = canonical; else aiSettings.model = canonical;
+            aiSettings.model = canonical;
             aiPersistSettings();
             aiRenderModelOptions();
             aiUpdateModelPill();
@@ -26826,9 +26412,7 @@ document.documentElement.classList.toggle(
             const auto = document.createElement("option");
             auto.value = "auto"; auto.textContent = aiT("modelAuto"); select.appendChild(auto);
 
-            const groups = aiMode === "atlas"
-                ? [["nvidia", "NVIDIA NIM · Atlas"], ["coarena", "CoArena · Atlas"]]
-                : [["googlegemini", "Google Gemini · Horizon"]];
+            const groups = [["googlegemini", "Google Gemini · Horizon"]];
             const chosen = aiResolveModel();
             groups.forEach(([groupId, label]) => {
                 const items = aiModelCatalog.models.filter(m => m.providerGroup === groupId);
@@ -26890,11 +26474,10 @@ document.documentElement.classList.toggle(
             btn.textContent = label + "  ▾";
         }
 
-        /* ---------- Horizon / Atlas mode ---------- */
+        /* ---------- Horizon / Horizon mode ---------- */
 
         function aiApplyMode() {
-            const atlas = aiMode === "atlas";
-            const mode = atlas ? "atlas" : "horizon";
+            const mode = "horizon";
             aiSyncSelectedProvider();
             const root = document.getElementById("ai");
             const box = document.getElementById("aiBox");
@@ -26915,7 +26498,7 @@ document.documentElement.classList.toggle(
             const h1 = document.getElementById("aiPageHeading");
             if (h1) {
                 if (!h1.dataset.horizonText) h1.dataset.horizonText = h1.textContent;
-                h1.textContent = atlas ? aiT("atlasTitle") : h1.dataset.horizonText;
+                h1.textContent = h1.dataset.horizonText;
             }
 
             // Update every mode-dependent label/placeholder immediately.
@@ -26927,11 +26510,11 @@ document.documentElement.classList.toggle(
         }
 
         function aiSetMode(next) {
-            if (next !== "horizon" && next !== "atlas") return;
+            if (next !== "horizon") return;
 
             if (aiBusy) {
                 aiPendingMode = next;
-                aiAnnounce("Stopping the current reply before switching to " + (next === "atlas" ? "Atlas" : "Horizon") + "…");
+                aiAnnounce("Stopping the current reply before switching to " + "Horizon" + "…");
                 aiCancelStream();
                 return;
             }
@@ -26961,15 +26544,15 @@ document.documentElement.classList.toggle(
 
         function aiBindModeControls() {
             const bar = document.getElementById("aiModeBar");
-            if (!bar || bar.dataset.bound) return;
-            bar.dataset.bound = "1";
-            bar.querySelectorAll("[data-ai-mode]").forEach((btn) => {
+            if (bar?.dataset.bound) return;
+            if (bar) bar.dataset.bound = "1";
+            bar?.querySelectorAll("[data-ai-mode]").forEach((btn) => {
                 btn.addEventListener("click", () => aiSetMode(btn.getAttribute("data-ai-mode")));
             });
-            bar.addEventListener("keydown", (e) => {
+            bar?.addEventListener("keydown", (e) => {
                 if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
                 e.preventDefault();
-                aiSetMode(aiMode === "atlas" ? "horizon" : "atlas");
+                aiSetMode("horizon");
                 bar.querySelector('[data-ai-mode="' + aiMode + '"]')?.focus();
             });
             document.getElementById("aiModelRefreshBtn")?.addEventListener("click", () => aiFetchModels(true));
@@ -27019,7 +26602,7 @@ document.documentElement.classList.toggle(
         function aiFriendlyError(info) {
             const rawDetail = String(info && (info.details || info.message) || "");
             const detail = rawDetail.replace(/(?:Bearer\\s+)[A-Za-z0-9._~+\\/-]+/gi, "Bearer [redacted]").replace(/(api[_-]?key|token|secret)\\s*[:=]\\s*[^\\s,;]+/gi, "$1=[redacted]").slice(0, 500);
-            const provider = String(info && info.provider || (aiMode === "atlas" ? (String(aiResolveModel() || "").startsWith("coarena::") ? "coarena" : "nvidia") : "gemini")).toLowerCase();
+            const provider = String(info && info.provider || ("gemini")).toLowerCase();
             const suffix = (detail ? " Details: " + detail : "") + (info && Number(info.status) > 0 ? " (HTTP " + Number(info.status) + ")" : "") + (info && info.requestId ? " Request ID: " + String(info.requestId).slice(0, 120) : "");
             if (provider === "nvidia" && info && info.code === "NVIDIA_NOT_CONFIGURED") return "NVIDIA NIM is not configured. Add NVIDIA_API_KEY to the Cloudflare Worker secrets.";
             if (provider === "coarena" && info && info.code === "COARENA_NOT_CONFIGURED") return "CoArena is not configured. Add COARENA_API_KEY as a Cloudflare Worker secret; never place it in the frontend.";
@@ -27028,7 +26611,7 @@ document.documentElement.classList.toggle(
                 case "rate": return "The provider usage allowance or rate limit was reached." + suffix;
                 case "network": return "A network error interrupted the AI request." + suffix;
                 case "context": return "The attached project exceeds this model's context window. Send a smaller set of files." + suffix;
-                case "invalid": return "Atlas could not produce a valid downloadable file package." + suffix;
+                case "invalid": return "Horizon could not produce a valid downloadable file package." + suffix;
                 case "timeout": return "The AI request timed out. Try again with a smaller task." + suffix;
                 case "provider": return (provider === "coarena" ? "CoArena" : provider === "nvidia" ? "NVIDIA NIM" : "Google Gemini") + " could not complete the request." + suffix;
                 default: return (provider === "coarena" ? "CoArena" : provider === "nvidia" ? "NVIDIA NIM" : "Google Gemini") + " request failed." + suffix;
@@ -27064,24 +26647,23 @@ document.documentElement.classList.toggle(
             if (!input) return;
 
             const mode = aiMode;
-            const isAtlas = mode === "atlas";
             aiSyncSelectedProvider();
             const message = input.value.trim();
             const pendingImage = aiSelectedImage;
             const pendingFiles = aiSelectedFiles.slice();
 
             if (!message && !pendingImage && !pendingFiles.length) return;
-            if (pendingFiles.length && !isAtlas) {
-                aiAppendTextMessage("File upload, editing, debugging, and file creation are currently available in Atlas mode. Switch to Atlas and send again.", true);
+            if (pendingFiles.length && true) {
+                aiAppendTextMessage("Please paste text into your message or attach an image.", true);
                 aiMaybeScroll(true);
                 return;
             }
 
             const effectiveMessage =
                 message || (pendingImage ? AI_DEFAULT_IMAGE_PROMPT : (pendingFiles.length ? "Please inspect the attached files." : ""));
-            const activeProjectFiles = isAtlas ? aiGetActiveProjectFiles().slice() : [];
+            const activeProjectFiles = [];
             const allProjectFiles = Array.from(new Map(activeProjectFiles.concat(pendingFiles).map(file => [aiSafeRelativePath(file.path || file.name), file])).values());
-            const fileDeliveryRequested = isAtlas && aiIsFileDeliveryRequest(effectiveMessage, allProjectFiles);
+            const fileDeliveryRequested = false;
 
             aiShowWelcome(false);
             const userEl = aiAppendUserMessage(message || (pendingFiles.length ? "Attached " + pendingFiles.length + " file(s)" : ""), pendingImage ? pendingImage.previewUrl : null);
@@ -27123,7 +26705,7 @@ document.documentElement.classList.toggle(
                         new Promise((_, reject) => {
                             timeoutId = setTimeout(() => {
                                 const error = new Error("No data arrived from the AI stream for 180 seconds. The connection may be stalled.");
-                                error.aiInfo = { kind: "timeout", status: 504, code: "AI_STREAM_IDLE_TIMEOUT", message: error.message, provider: isAtlas ? "nvidia" : "gemini" };
+                                error.aiInfo = { kind: "timeout", status: 504, code: "AI_STREAM_IDLE_TIMEOUT", message: error.message, provider: "gemini" };
                                 reject(error);
                             }, 180000);
                         })
@@ -27139,7 +26721,7 @@ document.documentElement.classList.toggle(
                         new Promise((_, reject) => {
                             timeoutId = setTimeout(() => {
                                 const error = new Error("The AI provider did not establish a response connection within 180 seconds.");
-                                error.aiInfo = { kind: "timeout", status: 504, code: "AI_CONNECTION_TIMEOUT", message: error.message, provider: isAtlas ? "nvidia" : "gemini" };
+                                error.aiInfo = { kind: "timeout", status: 504, code: "AI_CONNECTION_TIMEOUT", message: error.message, provider: "gemini" };
                                 try { if (aiAbortController) aiAbortController.abort(); } catch (_) {}
                                 reject(error);
                             }, 180000);
@@ -27150,9 +26732,9 @@ document.documentElement.classList.toggle(
 
             /* search is requested when the toggle is on, when the user says so, or (Horizon only)
                when the question clearly needs current information */
-            const taskWorkflow = !isAtlas && aiIsTaskWorkflow(effectiveMessage);
+            const taskWorkflow = aiIsTaskWorkflow(effectiveMessage);
             const explicitlySearching = /\b(search|google|browse|look\s*up|web search|internet search)\b/i.test(effectiveMessage);
-            const searchRequested = explicitlySearching || (!taskWorkflow && (aiWebSearch || (!isAtlas && aiNeedsWebSearch(effectiveMessage))));
+            const searchRequested = explicitlySearching || (!taskWorkflow && (aiWebSearch || (aiNeedsWebSearch(effectiveMessage))));
             let requestedModel = aiResolveModel();
             if (!aiModelCatalog.loaded || aiModelCatalog.mode !== mode) {
                 // Model discovery must not leave the chat spinner stuck forever.
@@ -27166,7 +26748,7 @@ document.documentElement.classList.toggle(
                     streamError = {
                         kind: "network", status: 504, code: "MODEL_CATALOGUE_TIMEOUT_OR_FAILURE",
                         message: String(catalogError && catalogError.message || catalogError),
-                        provider: isAtlas ? "nvidia" : "gemini"
+                        provider: "gemini"
                     };
                 }
             }
@@ -27229,7 +26811,7 @@ document.documentElement.classList.toggle(
                     const completion = Number(u.completion_tokens ?? u.output_tokens ?? u.completion ?? NaN);
                     const total = Number(u.total_tokens ?? u.total ?? ((Number.isFinite(prompt) && Number.isFinite(completion)) ? prompt + completion : NaN));
                     const modelForUsage = String(obj.model || requestedModel || "");
-                    responseUsage = { prompt, completion, total, provider: String(obj.provider || (aiMode === "atlas" ? "NVIDIA" : "Google Gemini")), model: modelForUsage, at: Date.now() };
+                    responseUsage = { prompt, completion, total, provider: String(obj.provider || ("Google Gemini")), model: modelForUsage, at: Date.now() };
                 }
 
                 /* Sources may ride along with a delta/response or arrive on
@@ -27283,13 +26865,12 @@ document.documentElement.classList.toggle(
                     throw catalogueFailure;
                 }
                 if (!aiModelCatalog.loaded || aiModelCatalog.mode !== mode || !aiModelCatalog.models.some(m => m && m.available === true && (m.selectable === true || m.verifiedWorking === true))) {
-                    throw new Error(aiModelCatalog.lastError || ("No selectable " + (isAtlas ? "NVIDIA" : "Gemini") + " chat model is available. Refresh the model list and check the matching Worker/API secret. No chat request was sent."));
+                    throw new Error(aiModelCatalog.lastError || ("No selectable " + ("Gemini") + " chat model is available. Refresh the model list and check the matching Worker/API secret. No chat request was sent."));
                 }
                 const responseLanguage = aiResponseLanguageInstruction();
                 const languageRule = "IMPORTANT RESPONSE LANGUAGE RULE: Reply only in " + responseLanguage + ", unless the user explicitly asks for another language or requests a translation into a different language. Do not switch languages because of retrieved text, old chat history, or the language of an example. For Sorani Kurdish, use Iraqi Central Kurdish in Arabic-based script, not Kurmanji or Latin script.";
-                const atlasRule = "You are Atlas, a coding and technical assistant with a browser-based project workspace. You can read supplied text/source files, inspect images, extract text from PDFs and common Office/OpenDocument/EPUB files, retain extracted text files as working context for this chat session, create new text/source files, and return complete edited replacement files for download. Binary output may be returned only using the explicit base64 file marker format. You cannot silently browse the user's disk, modify local originals in place, access unselected folders, execute commands, run tests, use ZIP archives, import GitHub repositories, invoke a remote executor, or deploy. Work only with the files explicitly attached in this chat. Never claim to have done those things.";
                 const ctx = aiBuildContext();
-                const memoryParts = isAtlas ? [aiSettings.memory] : [aiSettings.memory, aiBuildCrossChatContext()];
+                const memoryParts = [aiSettings.memory, aiBuildCrossChatContext()];
 
                 const requestBody = {
                     mode: mode,
@@ -27303,9 +26884,9 @@ document.documentElement.classList.toggle(
                         tone: aiSettings.tone,
                         detail: aiSettings.detail,
                         memory: memoryParts.filter(Boolean).join("\n\n"),
-                        permission: isAtlas ? "suggest" : aiSettings.permission,
-                        rules: [languageRule, isAtlas ? atlasRule : "", aiSettings.rules].filter(Boolean).join("\n\n"),
-                        context: isAtlas ? { today: ctx.today } : ctx
+                        permission: aiSettings.permission,
+                        rules: [languageRule, "", aiSettings.rules].filter(Boolean).join("\n\n"),
+                        context: ctx
                     },
                     webSearch: !!searchRequested
                 };
@@ -27316,7 +26897,7 @@ document.documentElement.classList.toggle(
                 // Do not hard-code a model-specific max_tokens value in the browser.
 
                 const projectContext = String(aiSettings.projectContext || "").trim();
-                if (isAtlas && projectContext) requestBody.projectContext = projectContext.slice(0, 12000);
+                
 
                 if (pendingImage) {
                     requestBody.image = {
@@ -27325,99 +26906,7 @@ document.documentElement.classList.toggle(
                     };
                 }
 
-                if (isAtlas) {
-                    requestBody.fileWork = fileDeliveryRequested;
-                    if (allProjectFiles.length) {
-                        let fileContext = "\n\nATLAS WORKSPACE FILES (read-only originals; inspect only the content actually included below):\n";
-                        // Use a context-aware large input allowance. The Worker estimates assembled
-                        // input tokens and reserves output space before calling NVIDIA.
-                        const selectedIsCoarena = String(requestedModel || "").startsWith("coarena::");
-                        // CoArena has a 128K total context window and Atlas reserves
-                        // up to 16K for file output. The old 650K-character browser
-                        // allowance routinely created >128K-token prompts from a
-                        // single ~1MB text file. Keep CoArena chat payloads bounded;
-                        // NVIDIA retains its larger provider-specific allowance.
-                        // CoArena's 128K context still needs a conservative prompt budget.
-                        // NVIDIA Atlas models include 256K/1M-context options, so the
-                        // old 600K-character browser ceiling was needlessly starving
-                        // large file reviews. The Worker performs the authoritative
-                        // token/context check before contacting the provider.
-                        const providerFileBudget = selectedIsCoarena ? 210000 : 2400000;
-                        let remaining = Math.max(0, Math.min(providerFileBudget, providerFileBudget - String(requestBody.message || "").length - fileContext.length));
-                        const omitted = [];
-                        const manifest = allProjectFiles.map(file => {
-                            const path = aiSafeRelativePath(file.path || file.name);
-                            return path + " (" + String(file.content || "").length + " chars)";
-                        });
-                        fileContext += "PROJECT FILE MANIFEST (presence does not mean contents were included):\n" + manifest.join("\n") + "\n";
-                        remaining -= Math.min(remaining, manifest.join("\n").length + 60);
-                        for (const file of allProjectFiles) {
-                            const path = aiSafeRelativePath(file.path || file.name);
-                            const content = String(file.content || "");
-                            const header = "\n--- FILE: " + path + " (" + content.length + " characters) ---\n";
-                            if (remaining <= header.length + 160) { omitted.push(path + " (not included)"); continue; }
-                            // Never silently pretend a truncated file is complete. Mark every partial file explicitly.
-                            const take = Math.min(content.length, remaining - header.length - 120);
-                            const truncated = take < content.length;
-                            const block = header + content.slice(0, take) + (truncated ? "\n[FILE CONTENT TRUNCATED: " + (content.length - take) + " characters were not sent. Treat this file as incomplete and ask for the missing sections before making risky edits.]\n" : "\n");
-                            fileContext += block; remaining -= block.length;
-                            if (truncated) omitted.push(path + " (partial; " + (content.length - take) + " chars omitted)");
-                        }
-                        if (omitted.length && fileDeliveryRequested) {
-                            // Never ask a model to produce a replacement from partial
-                            // source. That creates plausible but destructive downloads.
-                            // Fail before network transmission and tell the user exactly
-                            // which attachments need a smaller scope.
-                            throw new Error("Atlas stopped before sending this file-delivery request because some attached files would exceed the selected model's safe input budget: " + omitted.join("; ") + ". No provider request was sent and no replacement file was generated. Select fewer/smaller files or use a model with a larger context window.");
-                        }
-                        if (omitted.length) fileContext += "\nFILES NOT FULLY INCLUDED — DO NOT CLAIM TO HAVE REVIEWED THEM: " + omitted.join(", ");
-                        requestBody.message = String(requestBody.message || "") + fileContext;
-                    }
-                    if (String(requestedModel || "").startsWith("coarena::") && !window.confirm("CoArena data notice: this request, its attached files/project context, model replies, reasoning and tool calls will be sent to CoArena. CoArena says it stores them permanently and may use them in datasets it licenses; they cannot be withdrawn later. CoArena requires anyone using its Model API to be 18 or older. Continue only if you are 18+, the account owner authorized this key, and you have permission to share this data and accept those terms.")) throw new Error("CoArena request cancelled. No request was sent.");
-                    const requestProvider = String(requestedModel || "").startsWith("coarena::") ? "coarena" : "nvidia";
-                    const nvidiaResponse = await awaitConnectionWithTimeout(nvidiaAdapter.sendMessage(requestBody, signal));
-                    if (!nvidiaResponse.ok) {
-                        const rawErrorBody = await nvidiaResponse.text();
-                        let payload = null; try { payload = JSON.parse(rawErrorBody); } catch (_) {}
-                        const rawDetail = payload
-                            ? String(payload.details || payload.message || payload.error || "")
-                            : String(rawErrorBody || "").replace(/\s+/g, " ").slice(0, 700);
-                        const err = new Error(rawDetail || (requestProvider === "coarena" ? "Atlas Worker returned HTTP " : "NVIDIA Worker returned HTTP ") + nvidiaResponse.status + " without an error body.");
-                        err.aiInfo = aiErrorInfo(nvidiaResponse.status, payload || { message: rawDetail, details: rawDetail, code: "ATLAS_WORKER_HTTP_" + nvidiaResponse.status, provider: requestProvider });
-                        // Trust the Worker's explicit provider attribution. Only
-                        // infer from the selected namespaced model when it is absent.
-                        err.aiInfo.provider = String(err.aiInfo.provider || requestProvider).toLowerCase();
-                        if (!err.aiInfo.code && payload && typeof payload.error === "string" && /^[A-Z][A-Z0-9_]{3,}$/.test(payload.error)) err.aiInfo.code = payload.error;
-                        throw err;
-                    }
-                    const ctype = (nvidiaResponse.headers.get("content-type") || "").toLowerCase();
-                    if (ctype.indexOf("application/json") !== -1 || !nvidiaResponse.body || typeof nvidiaResponse.body.getReader !== "function") {
-                        const text = await nvidiaResponse.text();
-                        let parsed = null; try { parsed = JSON.parse(text); } catch (_) {}
-                        if (parsed) handleParsedObject(parsed); else text.split("\n").forEach(handleLine);
-                        sawDone = true;
-                    } else {
-                        reader = nvidiaResponse.body.getReader();
-                        const decoder = new TextDecoder(); let buffer = "";
-                        while (!sawDone) {
-                            const { done, value } = await readWithIdleTimeout(reader);
-                            if (value) {
-                                buffer += decoder.decode(value, { stream: true });
-                                let newlineIndex;
-                                while ((newlineIndex = buffer.indexOf("\n")) !== -1) {
-                                    const line = buffer.slice(0, newlineIndex); buffer = buffer.slice(newlineIndex + 1);
-                                    handleLine(line); if (sawDone) break;
-                                }
-                            }
-                            if (done) {
-                                buffer += decoder.decode();
-                                if (!sawDone && buffer.trim()) handleLine(buffer);
-                                break;
-                            }
-                        }
-                    }
-                    sourceLabel = (String(requestedModel).startsWith("coarena::") ? "CoArena · " : "NVIDIA NIM · ") + String(requestedModel).replace(/^coarena::/, "").replace(/^nvidia::/, "");
-                } else {
+                {
                 const response = await awaitConnectionWithTimeout(fetch(AI_ENDPOINT, {
                     method: "POST",
                     headers: {
@@ -27487,7 +26976,7 @@ document.documentElement.classList.toggle(
                         else if (/timeout|timed out|request_timeout/.test(hay)) kind = "timeout";
                         else if (/network_error|failed to fetch|network/.test(hay)) kind = "network";
                         const provider = String(error && error.provider || "") || (
-                            aiMode === "atlas" ? "nvidia" : "gemini"
+                            "gemini"
                         );
                         streamError = { kind, status: Number(error && error.status) || 0, code, message: detail, provider };
                     }
@@ -27500,7 +26989,7 @@ document.documentElement.classList.toggle(
                  * underlying stream source. Some Worker/proxy streams never settle it,
                  * even after the final [DONE] frame has arrived. Awaiting that promise
                  * here used to prevent the code below from removing the spinner,
-                 * parsing ATLAS_FILE blocks, and rendering download cards forever.
+                 * parsing HORIZON_FILE blocks, and rendering download cards forever.
                  * Start cancellation, observe rejection, but never await it.
                  */
                 if (reader) {
@@ -27521,73 +27010,24 @@ document.documentElement.classList.toggle(
             try {
             document.getElementById("aiLoading")?.remove();
             if (responseUsage) {
-                responseUsage.provider = responseUsage.provider || (aiMode === "atlas" ? "NVIDIA" : "Google Gemini");
+                responseUsage.provider = responseUsage.provider || ("Google Gemini");
                 responseUsage.model = responseUsage.model || String(requestedModel || "");
                 responseUsage.at = responseUsage.at || Date.now();
                 aiModelCatalog.lastTokenUsage = responseUsage;
                 aiUpdateProviderUI();
             }
 
-            // Convert Atlas' structured file response into a normal explanation plus
+            // Convert Horizon' structured file response into a normal explanation plus
             // downloadable file cards. The originals remain untouched until the user
             // downloads/replaces them locally.
-            if (isAtlas && fileDeliveryRequested && !streamError && !aiStreamCancelled && sawDone && responseFinishReason === "length") {
-                streamError = {
-                    kind: "invalid",
-                    status: 502,
-                    code: "ATLAS_OUTPUT_TOKEN_LIMIT",
-                    message: "NVIDIA finished this response with finish_reason=length. The selected model exhausted its configured output-token budget before completing every requested file. No partial download was created. Atlas already requested the maximum output configured for this model, reduced only when the supplied input leaves insufficient context room. Reduce the task scope or attached context, or select a model with a larger documented output budget.",
-                    provider: "nvidia"
-                };
-            } else if (isAtlas && fileDeliveryRequested && !streamError && !aiStreamCancelled && sawDone) {
-                const structured = aiParseStructuredFileResult(assistantText, effectiveMessage);
-                if (structured && structured.error === "parse-error") {
-                    streamError = {
-                        kind: "invalid",
-                        status: 502,
-                        code: "ATLAS_FILE_PARSE_DIAGNOSTIC",
-                        message: structured.diagnostic || "Atlas file markers could not be parsed.",
-                        provider: "nvidia"
-                    };
-                    try { console.error("[Atlas file parser]", { diagnostic: structured.diagnostic, fileName: structured.fileName || "", completedFiles: structured.completedFiles ?? null, markerCount: structured.markerCount ?? null, responseChars: assistantText.length, responsePreview: assistantText.slice(0, 1200) }); } catch (_) {}
-                } else if (structured && structured.error === "read-request") {
-                    streamError = {
-                        kind: "invalid",
-                        status: 409,
-                        code: "ATLAS_READ_REQUEST_UNSUPPORTED",
-                        message: "Atlas requested an additional file that was not attached: " + structured.requestedPath + ". This direct-file workflow can inspect only files you provide. Attach that file and retry; ZIP archives and remote repository execution are not supported.",
-                        provider: "nvidia"
-                    };
-                } else if (structured && structured.files.length) {
-                    generatedFiles = structured.files;
-                    assistantText = structured.response || "I prepared the requested project files.";
-                    if (messageEl) {
-                        messageEl.setAttribute("data-ai-raw", assistantText);
-                        messageEl.innerHTML = aiRenderMarkdown(assistantText);
-                        aiTypesetMath(messageEl);
-                    }
-                } else {
-                    streamError = { kind: "invalid", status: 502, code: "ATLAS_FILE_OUTPUT_INVALID", message: "Atlas returned a response, but no complete file package could be extracted. The raw response is preserved above. Open the browser console for [Atlas file parser] diagnostics; check whether the model omitted file markers, returned malformed markers, or stopped before the closing marker.", provider: "nvidia" };
-                    // Preserve the model's raw response instead of deleting it. This
-                    // makes malformed/truncated output diagnosable and lets the user
-                    // copy useful code even when no download card can be created.
-                    if (!assistantText.trim()) assistantText = "Atlas did not return any file content. Try again with a smaller file or a different NVIDIA model.";
-                }
-            } else if (isAtlas && !fileDeliveryRequested && !streamError && !aiStreamCancelled && sawDone && assistantText.trim()) {
-                // Analysis-only requests with attachments remain ordinary chat; do not force JSON parsing.
-                const structured = aiParseStructuredFileResult(assistantText, effectiveMessage);
-                if (structured && structured.files.length) {
-                    generatedFiles = structured.files;
-                    assistantText = structured.response || "I prepared the requested project files.";
-                }
-            }
+            
 
             const cancelled = aiStreamCancelled;
             const hasText = sawAnyContent && assistantText.trim().length > 0;
             const hasSources = collectedSources.length > 0;
             const interrupted = !cancelled && !streamError && !sawDone && hasText;
             if (!cancelled && !streamError && !sawDone && !hasText && !hasSources) {
-                const emptyProvider = aiMode === "atlas" ? "nvidia" : "gemini";
+                const emptyProvider = "gemini";
                 streamError = {
                     kind: "provider",
                     status: 502,
@@ -27633,14 +27073,14 @@ document.documentElement.classList.toggle(
                     if (aiCurrentChatId) {
                         const prior = aiGetActiveProjectFiles();
                         const merged = new Map(prior.map(f => [aiSafeRelativePath(f.path || f.name), f]));
-                        generatedFiles.filter(f => !(f.bytes instanceof Uint8Array)).forEach(f => merged.set(aiSafeRelativePath(f.name), { name: f.name.split("/").pop(), path: aiSafeRelativePath(f.name), mimeType: f.mimeType, content: f.content, size: aiByteLength(f.content), note: "Generated by Atlas" }));
+                        generatedFiles.filter(f => !(f.bytes instanceof Uint8Array)).forEach(f => merged.set(aiSafeRelativePath(f.name), { name: f.name.split("/").pop(), path: aiSafeRelativePath(f.name), mimeType: f.mimeType, content: f.content, size: aiByteLength(f.content), note: "Generated by Horizon" }));
                         aiProjectFileContexts.set(aiCurrentChatId, Array.from(merged.values()));
                         aiRenderFilePreview();
                     }
                 }
 
                 /* Copilot task proposals exist only in Horizon, and only for complete replies. */
-                if (!isAtlas && hasText && !cancelled && !streamError && !interrupted) {
+                if (hasText && !cancelled && !streamError && !interrupted) {
                     const proposedAction = aiExtractAction(assistantText);
                     if (proposedAction && anchor) {
                         const cleanText = assistantText.replace(/\s*\{\s*"horizon_action"\s*:\s*\{[\s\S]*?\}\s*\}\s*/g, "\n").trim();
@@ -27704,9 +27144,9 @@ document.documentElement.classList.toggle(
             }
 
             } catch (postProcessError) {
-                try { console.error("[Atlas delivery pipeline] post-response processing failed:", postProcessError); } catch (_) {}
+                try { console.error("[Horizon delivery pipeline] post-response processing failed:", postProcessError); } catch (_) {}
                 document.getElementById("aiLoading")?.remove();
-                aiAppendTextMessage("Atlas received a response but could not finish processing or displaying its files: " + String(postProcessError && postProcessError.message || postProcessError).slice(0, 500) + ". The request has been released; retry after checking the file parser diagnostics.", true);
+                aiAppendTextMessage("Horizon received a response but could not finish processing or displaying its files: " + String(postProcessError && postProcessError.message || postProcessError).slice(0, 500) + ". The request has been released; retry after checking the file parser diagnostics.", true);
             } finally {
                 aiBusy = false;
                 aiAbortController = null;
@@ -27983,6 +27423,13 @@ document.documentElement.classList.toggle(
             document.getElementById("aiPageNewChatBtn")?.addEventListener("click", () => aiCreateNewChat());
             document.getElementById("aiSidebarNewChatBtn")?.addEventListener("click", () => aiCreateNewChat());
             document.getElementById("aiChatSearch")?.addEventListener("input", aiRenderChatLists);
+            document.getElementById("aiSelectChatsBtn")?.addEventListener("click", () => { aiChatSelectionMode = !aiChatSelectionMode; aiSelectedChatIds.clear(); aiRenderChatLists(); });
+            document.getElementById("aiSelectAllChatsBtn")?.addEventListener("click", () => {
+                const search = (document.getElementById("aiChatSearch")?.value || "").trim().toLowerCase();
+                for (const chat of aiChats) if (!chat.deleted && (!search || (chat.title + " " + chat.messages.map(m => m.content).join(" ")).toLowerCase().includes(search))) aiSelectedChatIds.add(chat.id);
+                aiRenderChatLists();
+            });
+            document.getElementById("aiDeleteSelectedChatsBtn")?.addEventListener("click", aiDeleteSelectedChats);
             document.getElementById("aiSidebarMemoryBtn")?.addEventListener("click", () => aiOpenSettings());
             document.getElementById("aiChatMemoryToggle")?.addEventListener("click", () => { const key=AI_CHAT_MEMORY_CONTEXT_KEY; const enabled=localStorage.getItem(key)==="false"; localStorage.setItem(key,enabled?"true":"false"); aiUpdateMemorySidebar(); });
             document.getElementById("aiSidebarToggleBtn")?.addEventListener("click", (e) => { 
@@ -30613,7 +30060,7 @@ document.getElementById("dashboardLayoutRename").textContent=t("rename");
 
 
 
-/* FIX: Horizon / Atlas mode switch must stay above the chat surface. */
+/* FIX: Horizon / Horizon mode switch must stay above the chat surface. */
 #ai.active #aiModeBar,
 #ai.active #aiModeBar .ai-mode-tabs,
 #ai.active #aiModeBar .ai-mode-tab {
