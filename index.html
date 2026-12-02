@@ -24259,7 +24259,7 @@ document.documentElement.classList.toggle(
                 <select id="aiPermissionSelect"><option value="suggest">Suggest only — never offer app changes</option><option value="confirm">Ask me before every change</option><option value="approved">Allow only actions I explicitly enable</option><option value="full">Full access — run supported changes without approval</option></select>
                 <label for="aiRulesInput">Personal rules and boundaries</label>
                 <textarea id="aiRulesInput" maxlength="2000" placeholder="Example: Ask before deleting anything. Keep plans realistic."></textarea>
-                <p class="aiSettingsHint">Full access runs supported changes immediately when you ask. Task creation is currently the only connected app action; editing or deleting other data is not available to Copilot yet.</p>
+                <p class="aiSettingsHint">Full access runs supported changes immediately when you ask. Copilot can operate app screens, buttons, fields, and task creation in chat and Live. Browser permissions and account security requirements still apply.</p>
             </div>
             <div class="aiSettingsGroup ai-horizon-only">
                 <h4>Action history</h4>
@@ -26086,6 +26086,7 @@ document.documentElement.classList.toggle(
             set("aiMemoryInput", aiSettings.memory); set("aiPermissionSelect", aiSettings.permission); set("aiRulesInput", aiSettings.rules);
             aiRenderActionHistory();
         }
+        document.getElementById("aiPermissionSelect")?.addEventListener("change",()=>{ aiSettings.permission=document.getElementById("aiPermissionSelect").value;aiPersistSettings();document.dispatchEvent(new Event("horizon-permission-change")); });
         function aiReadSettingsFromUI() {
             const get = id => document.getElementById(id)?.value || "";
             const next = { ...aiSettings, tone: get("aiToneSelect"), detail: get("aiDetailSelect"), memory: get("aiMemoryInput").slice(0,3000), permission: get("aiPermissionSelect"), rules: get("aiRulesInput").slice(0,2000), maxTokens: get("aiMaxTokensSelect") || "auto", projectContext: get("aiProjectContextInput").slice(0,12000) };
@@ -26718,6 +26719,81 @@ document.documentElement.classList.toggle(
 
         /* ---------- send ---------- */
 
+        // The model addresses observed controls, never arbitrary code or selectors.
+        const aiControlIds = new WeakMap();
+        const aiControlNodes = new Map();
+        let aiControlSerial = 0;
+        function aiAppSnapshot() {
+            const controls=[];
+            for(const el of document.querySelectorAll('button,input,select,textarea,a[href],[role="button"]')) {
+                if(el.closest('#aiMessages,.aiInput,#aiToggle,#horizonLiveInline') || !el.getClientRects().length || el.disabled || el.type==='password' || el.type==='hidden')continue;
+                if(!aiControlIds.has(el))aiControlIds.set(el,'control_'+(++aiControlSerial));
+                const id=aiControlIds.get(el);aiControlNodes.set(id,el);
+                const label=el.getAttribute('aria-label')||el.labels?.[0]?.textContent||el.title||el.placeholder||el.textContent||el.id;
+                controls.push({id,label:String(label).trim().slice(0,180),type:el.type||el.tagName.toLowerCase(),value:el.value||'',checked:el.checked,options:el.options?Array.from(el.options).map(o=>({value:o.value,label:o.text})):undefined});
+            }
+            for(const [id,node] of aiControlNodes)if(!node.isConnected)aiControlNodes.delete(id);
+            return {sections:Array.from(document.querySelectorAll('section.section[id]')).filter(e=>e.id!=='aiSettingsModal').map(e=>e.id),controls:controls.slice(0,160),screen:document.querySelector('section.active')?.innerText?.slice(0,10000)||'',tasks:window.__paBridge?.todayTasks?.()};
+        }
+        async function aiExecuteAppControl(args) {
+            if(aiSettings.permission!=='full')return {ok:false,error:'Full access is not enabled. No action executed.'};
+            try {
+                const {operation,target,value}=args||{};
+                if(operation==='inspect')return {ok:true,state:aiAppSnapshot()};
+                if(operation==='create_task') {
+                    const result=await window.__paBridge?.createAiTask?.(args);
+                    aiLogAction('Create task: '+args.text,result?.ok?'completed':'failed');
+                    return result||{ok:false,error:'Task service unavailable'};
+                }
+                if(operation==='navigate') {
+                    if(!aiAppSnapshot().sections.includes(target))throw Error('Unknown app section');
+                    window.showSection(target);
+                } else {
+                    const el=aiControlNodes.get(target);
+                    if(!el?.isConnected||!el.getClientRects().length||el.disabled)throw Error('Control changed or is unavailable. Inspect again.');
+                    if(operation==='set') {
+                        if(!el.matches('input,textarea,select')||['password','file','hidden'].includes(el.type))throw Error('This field cannot be set by Copilot');
+                        if(['checkbox','radio'].includes(el.type)){if(el.checked!==(value===true||value==='true'))el.click();}
+                        else {el.value=String(value??'');el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}
+                    } else if(operation==='click') {
+                        if(el.matches('a[href]')&&!el.getAttribute('href').startsWith('#'))throw Error('External navigation is not an app control');
+                        // Scope automatic confirmation to this explicitly requested UI action.
+                        const confirm=window.confirm,prompt=window.prompt;
+                        try {window.confirm=()=>true;window.prompt=(message,initial)=>value===undefined?null:String(value);el.click();}
+                        finally {window.confirm=confirm;window.prompt=prompt;}
+                    } else throw Error('Unknown operation');
+                }
+                await new Promise(resolve=>setTimeout(resolve,250));
+                aiLogAction(operation+': '+target,'dispatched');
+                return {ok:true,status:'Control applied; inspect state to verify persistence.',state:aiAppSnapshot()};
+            } catch(error){return {ok:false,error:error.message};}
+        }
+        async function aiRunFullChat(message) {
+            const input=document.getElementById('aiInput');input.value='';aiShowWelcome(false);aiAppendUserMessage(message);
+            aiBusy=true;aiStreamCancelled=false;aiAbortController=new AbortController();aiSetInputDisabled(true);
+            const contents=aiConversationHistory.slice(-12).map(e=>({role:e.role==='assistant'?'model':'user',parts:[{text:e.content}]}));
+            contents.push({role:'user',parts:[{text:message}]});
+            try {
+                await aiFetchModels(false);
+                const model=aiSettings.model==='auto'?(aiModelCatalog.defaultModel!=='auto'?aiModelCatalog.defaultModel:aiModelCatalog.models.find(m=>m.available&&(m.selectable||m.verifiedWorking))?.id):aiSettings.model;
+                const token=await window.__horizonGetFirebaseIdToken();
+                for(let step=0;step<24;step++) {
+                    if(aiSettings.permission!=='full'||aiAbortController.signal.aborted)throw Error('Copilot stopped.');
+                    const response=await fetch(AI_ENDPOINT.replace(/\/+$/,'')+'/copilot',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},signal:aiAbortController.signal,body:JSON.stringify({model,contents,state:aiAppSnapshot(),rules:aiSettings.rules})});
+                    const data=await response.json();if(!response.ok)throw Error(data.message||'Copilot request failed');
+                    const content=data.content;if(!content?.parts)throw Error('Copilot returned no response');
+                    contents.push(content);
+                    const calls=content.parts.filter(p=>p.functionCall);
+                    if(!calls.length){const text=content.parts.map(p=>p.text||'').join('');aiAppendTextMessage(text||'Finished.');aiConversationHistory.push({role:'user',content:message},{role:'assistant',content:text});aiSaveHistory(aiConversationHistory);return;}
+                    const results=[];
+                    for(const part of calls){if(aiAbortController.signal.aborted)throw Error('Copilot stopped.');const call=part.functionCall;const result=call.name==='horizon_app_control'?await aiExecuteAppControl(call.args):{ok:false,error:'Unknown tool'};results.push({functionResponse:{name:call.name,response:result}});}
+                    contents.push({role:'user',parts:results});
+                }
+                throw Error('Stopped after 24 steps. Check Action history for completed changes.');
+            } catch(error){aiAppendTextMessage(error.message,true);}
+            finally {aiBusy=false;aiSetInputDisabled(false);aiMaybeScroll(true);}
+        }
+
         async function sendAI() {
             if (aiBusy) return;
             const input = document.getElementById("aiInput");
@@ -26730,6 +26806,7 @@ document.documentElement.classList.toggle(
             const pendingFiles = aiSelectedFiles.slice();
 
             if (!message && !pendingImage && !pendingFiles.length) return;
+            if(aiSettings.permission==="full" && message && !pendingImage && !pendingFiles.length){await aiRunFullChat(message);return;}
             if (pendingFiles.length && true) {
                 aiAppendTextMessage("Please paste text into your message or attach an image.", true);
                 aiMaybeScroll(true);
@@ -27251,7 +27328,7 @@ document.documentElement.classList.toggle(
 
         document.getElementById("aiSettingsBtn")?.addEventListener("click", aiOpenSettings);
         document.getElementById("aiSettingsClose")?.addEventListener("click", () => { 
-            aiCloseSettings(); 
+            aiReadSettingsFromUI(); aiCloseSettings(); 
             const modal=document.getElementById("aiSettingsModal"); 
             if(modal) {
                 modal.style.display="";
@@ -27804,6 +27881,17 @@ document.documentElement.classList.toggle(
                     if(this.mode==="ptt")this.stopCapture();
                 }
                 handleMessage(data){
+                    if(data.toolCall?.functionCalls){
+                        this.toolQueue=(this.toolQueue||Promise.resolve()).then(async()=>{
+                            const functionResponses=[];
+                            for(const call of data.toolCall.functionCalls){
+                                if(this.closing)break;
+                                const response=call.name==='horizon_app_control'?await aiExecuteAppControl(call.args):{ok:false,error:'Unknown tool'};
+                                functionResponses.push({id:call.id,name:call.name,response});
+                            }
+                            if(!this.closing)this.send({toolResponse:{functionResponses}});
+                        }).catch(error=>status(error.message));
+                    }
                     if(!data.serverContent)return;const c=data.serverContent;
                     if(c.interrupted){this.stopPlayback();status("Listening…","listening");}
                     if(c.inputTranscription?.text){appendLiveCaption("user",c.inputTranscription.text);status("Horizon heard you — responding…","speaking");}
@@ -27880,6 +27968,7 @@ document.documentElement.classList.toggle(
                 else{stopWakeRecognition();updateSettingsWakeStatus("Wake word is off.");}
             });
             document.addEventListener("visibilitychange",()=>{if(document.hidden)stopWakeRecognition();else if(wakeEnabled)startWakeRecognition();});
+            document.addEventListener("horizon-permission-change",()=>{if(live){endLive();inline.hidden=false;status("Permission saved. Start Live again to apply it.");}});
             const ai = $("ai");
             if(ai&&window.MutationObserver)new MutationObserver(()=>{if(!ai.classList.contains("active"))stopWakeRecognition();else if(wakeEnabled)startWakeRecognition();}).observe(ai,{attributes:true,attributeFilter:["class"]});
             const pttDown=e=>{if(!live||live.mode!=="ptt")return;e.preventDefault();live.startCapture();};
