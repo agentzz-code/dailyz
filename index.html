@@ -27635,7 +27635,7 @@ document.documentElement.classList.toggle(
                     const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)throw new Error("Web Audio is not supported in this browser.");
                     this.audioContext=new Ctx();await this.audioContext.resume();this.source=this.audioContext.createMediaStreamSource(this.stream);
                     this.processor=this.audioContext.createScriptProcessor(4096,1,1);this.silentGain=this.audioContext.createGain();this.silentGain.gain.value=0;
-                    this.processor.onaudioprocess=e=>{if(!this.connected||!this.ready||this.muted||!this.capturing||this.ws?.readyState!==WebSocket.OPEN)return;const samples=resampleTo16k(e.inputBuffer.getChannelData(0),this.audioContext.sampleRate);const pcm=floatToPcm16(samples);this.send({realtimeInput:{mediaChunks:[{mimeType:"audio/pcm;rate=16000",data:base64FromBytes(pcm)}]}});};
+                    this.processor.onaudioprocess=e=>{if(!this.connected||!this.ready||this.muted||!this.capturing||this.ws?.readyState!==WebSocket.OPEN)return;const samples=resampleTo16k(e.inputBuffer.getChannelData(0),this.audioContext.sampleRate);const pcm=floatToPcm16(samples);this.send({realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:base64FromBytes(pcm)}}});};
                     this.source.connect(this.processor);this.processor.connect(this.silentGain);this.silentGain.connect(this.audioContext.destination);
                     this.capturing=this.mode==="live";
                 }
