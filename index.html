@@ -8394,8 +8394,12 @@ main > #ai.active {
 
         }
 
+        // Use Firebase's standard (default) Firestore database. Passing the
+        // string "default" selects a separately named database, which is not
+        // the standard database and may not exist in this project. Devices
+        // must read and write the same database for account sync to work.
         const db =
-            getFirestore(app, "default");
+            getFirestore(app);
 
         // Multi-tab persistence prevents the first open tab from blocking
         // IndexedDB sync in a second tab on the same browser profile.
