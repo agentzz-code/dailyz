@@ -8986,20 +8986,23 @@ main > #ai.active {
                 const value =
                     rawStorageRead(key);
 
-                const stamp =
-                    syncStampTime(key) || Date.now();
+                // Device clocks are not guaranteed to match. A local edit can
+                // have a timestamp a few milliseconds behind the cloud copy;
+                // dropping it here made the UI look synced while losing the
+                // user's latest change. Give every queued local edit a stamp
+                // strictly newer than the last server revision instead.
+                const stamp = Math.max(
+                    syncStampTime(key),
+                    (appstateServerStamps[key] || 0) + 1,
+                    Date.now()
+                );
+                setSyncStamp(key, stamp, uid);
+                saveSyncStamps();
 
                 // A cleared key is published as a tombstone, but only when it
                 // was part of the account before (otherwise there is nothing
                 // to remove on the other devices).
                 if (value === null && !localSyncStamps[key]) continue;
-
-                if (
-                    stamp <=
-                    (appstateServerStamps[key] || 0)
-                ) {
-                    continue;
-                }
 
                 try {
 
@@ -9515,15 +9518,21 @@ main > #ai.active {
 
                 // Dotted path = only this one setting is written, so two
                 // devices changing different settings never clash.
-                fields["syncState." + id] = {
-                    value: value,
-                    updatedAt: stamp,
-                    device: getSyncDeviceId()
-                };
-
-                return updateDoc(
+                // setDoc + merge also creates the user document when this is
+                // the first account-state write on a fresh account. updateDoc
+                // silently made this fallback fail with not-found in that case.
+                return setDoc(
                     doc(db, "users", uid),
-                    fields
+                    {
+                        syncState: {
+                            [id]: {
+                                value: value,
+                                updatedAt: stamp,
+                                device: getSyncDeviceId()
+                            }
+                        }
+                    },
+                    { merge: true }
                 );
             }
 
@@ -10289,6 +10298,8 @@ main > #ai.active {
                 aiChatSyncPending: aiChatSyncPending,
                 pendingWrites: appstatePendingWrites,
                 lastError: appstateLastError,
+                syncPath: appstateSyncPath,
+                online: navigator.onLine,
                 writtenThisSession: appstateWrittenTotal,
                 queued: [...appstateDirty],
 
