@@ -8394,12 +8394,8 @@ main > #ai.active {
 
         }
 
-        // Use Firebase's standard (default) Firestore database. Passing the
-        // string "default" selects a separately named database, which is not
-        // the standard database and may not exist in this project. Devices
-        // must read and write the same database for account sync to work.
         const db =
-            getFirestore(app);
+            getFirestore(app, "default");
 
         // Multi-tab persistence prevents the first open tab from blocking
         // IndexedDB sync in a second tab on the same browser profile.
@@ -8480,6 +8476,7 @@ main > #ai.active {
             "dailykrd_language",
             "dailykrd_lat",
             "dailykrd_lng",
+            "dailykrd_location",
             "dailykrd_tz",
             "dailykrd_study_goal",
             "dailykrd_study_minutes",
@@ -8990,6 +8987,11 @@ main > #ai.active {
                 const value =
                     rawStorageRead(key);
 
+                // Do not publish a tombstone for a key that has never existed
+                // in this account. Check the last server revision before
+                // updating this device's local stamp below.
+                if (value === null && !(appstateServerStamps[key] > 0)) continue;
+
                 // Device clocks are not guaranteed to match. A local edit can
                 // have a timestamp a few milliseconds behind the cloud copy;
                 // dropping it here made the UI look synced while losing the
@@ -9002,11 +9004,6 @@ main > #ai.active {
                 );
                 setSyncStamp(key, stamp, uid);
                 saveSyncStamps();
-
-                // A cleared key is published as a tombstone, but only when it
-                // was part of the account before (otherwise there is nothing
-                // to remove on the other devices).
-                if (value === null && !localSyncStamps[key]) continue;
 
                 try {
 
@@ -9341,6 +9338,15 @@ main > #ai.active {
                         refreshSyncStatus();
                     }
 
+                    return;
+                }
+
+                if (key === "dailykrd_location") {
+                    const location = rawStorageRead(key) || "";
+                    const input = document.getElementById("locationInput");
+                    const label = document.getElementById("locationText");
+                    if (input) input.value = location;
+                    if (label) label.textContent = location;
                     return;
                 }
 
