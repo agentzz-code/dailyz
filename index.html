@@ -30746,3 +30746,90 @@ document.getElementById("dashboardLayoutRename").textContent=t("rename");
   }
 }
 </style>
+
+<!-- Horizon 3.0: brighter Apple-inspired Liquid Glass navigation surface -->
+<style id="horizon-navigation-liquid-glass-light-v2">
+/* Light appearance: let the page colours show through the dock instead of
+   placing a grey slab over the interface. */
+#primaryNavigation {
+  --horizon-nav-glass: rgba(255,255,255,.66);
+  background: var(--horizon-nav-glass) !important;
+  border: 1px solid rgba(255,255,255,.82) !important;
+  -webkit-backdrop-filter: blur(42px) saturate(220%) brightness(1.12);
+  backdrop-filter: blur(42px) saturate(220%) brightness(1.12);
+  box-shadow:
+    0 10px 34px rgba(35,48,75,.10),
+    0 2px 8px rgba(35,48,75,.045),
+    inset 0 1px 0 rgba(255,255,255,.96),
+    inset 0 -1px 0 rgba(255,255,255,.34) !important;
+}
+#primaryNavigation::after {
+  opacity:.9 !important;
+  background: linear-gradient(125deg,
+    rgba(255,255,255,.68) 0%,
+    rgba(255,255,255,.18) 36%,
+    rgba(255,255,255,.06) 66%,
+    rgba(255,255,255,.34) 100%) !important;
+}
+#primaryNavigation .tab {
+  color:var(--text-secondary, inherit);
+  -webkit-tap-highlight-color:transparent;
+}
+#primaryNavigation .tab.active {
+  background:rgba(255,255,255,.78) !important;
+  border-color:rgba(255,255,255,.94) !important;
+  box-shadow:
+    0 2px 9px rgba(35,48,75,.075),
+    inset 0 1px 0 rgba(255,255,255,1) !important;
+}
+/* Keep the glass genuinely dark-mode aware rather than forcing a white tint. */
+.dark #primaryNavigation {
+  background:rgba(28,31,42,.64) !important;
+  border-color:rgba(255,255,255,.19) !important;
+  -webkit-backdrop-filter:blur(42px) saturate(175%);
+  backdrop-filter:blur(42px) saturate(175%);
+  box-shadow:
+    0 12px 36px rgba(0,0,0,.24),
+    inset 0 1px 0 rgba(255,255,255,.2),
+    inset 0 -1px 0 rgba(255,255,255,.055) !important;
+}
+.dark #primaryNavigation::after {
+  background:linear-gradient(125deg,rgba(255,255,255,.16),transparent 42%,rgba(255,255,255,.045)) !important;
+}
+.dark #primaryNavigation .tab.active {
+  background:rgba(255,255,255,.17) !important;
+  border-color:rgba(255,255,255,.25) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 2px 9px rgba(0,0,0,.16) !important;
+}
+@media (max-width:760px) {
+  #primaryNavigation {
+    background:rgba(255,255,255,.70) !important;
+    border:1px solid rgba(255,255,255,.88) !important;
+    -webkit-backdrop-filter:blur(46px) saturate(230%) brightness(1.13);
+    backdrop-filter:blur(46px) saturate(230%) brightness(1.13);
+    box-shadow:
+      0 9px 30px rgba(35,48,75,.12),
+      0 2px 7px rgba(35,48,75,.045),
+      inset 0 1px 0 rgba(255,255,255,.98),
+      inset 0 -1px 0 rgba(255,255,255,.4) !important;
+  }
+  #primaryNavigation .tab.active {
+    background:rgba(255,255,255,.88) !important;
+    border:1px solid rgba(255,255,255,.98) !important;
+    box-shadow:0 2px 8px rgba(35,48,75,.075),inset 0 1px 0 #fff !important;
+  }
+  .dark #primaryNavigation {
+    background:rgba(27,30,40,.70) !important;
+    border-color:rgba(255,255,255,.2) !important;
+    box-shadow:0 9px 28px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.18) !important;
+  }
+  .dark #primaryNavigation .tab.active {
+    background:rgba(255,255,255,.18) !important;
+    border-color:rgba(255,255,255,.26) !important;
+  }
+}
+@supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))) {
+  #primaryNavigation { background:rgba(255,255,255,.94) !important; }
+  .dark #primaryNavigation { background:rgba(28,31,42,.96) !important; }
+}
+</style>
