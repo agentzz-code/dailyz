@@ -1,7 +1,11 @@
+
 'use strict';
 
 const { app, BrowserWindow, shell, session, Menu } = require('electron');
 const path = require('node:path');
+
+// Disable hardware acceleration to prevent graphical glitches
+app.disableHardwareAcceleration();
 
 const APP_URL = 'https://dailyhorizon.vercel.app/';
 const APP_ORIGIN = new URL(APP_URL).origin;
@@ -114,7 +118,11 @@ app.whenReady().then(() => {
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
-app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+
 app.on('web-contents-created', (_event, contents) => {
   contents.on('will-attach-webview', event => event.preventDefault());
   contents.on('will-navigate', (event, url) => {
