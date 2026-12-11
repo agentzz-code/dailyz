@@ -6240,6 +6240,9 @@ main > #ai.active {
         <button class="tab" data-tab="taskManager" id="tasksManagerTab" type="button" aria-label="Tasks">
             <span class="nav-icon" aria-hidden="true">✓</span><span class="nav-label" id="navTaskManagerLabel">Tasks</span>
         </button>
+        <button class="tab planner-nav-tab" data-tab="planner" id="plannerTab" type="button" aria-label="Daily planner">
+            <span class="nav-icon" aria-hidden="true">◷</span><span class="nav-label">Planner</span>
+        </button>
         <button class="tab" data-tab="study" id="studyTab" type="button" aria-label="Study">
             <span class="nav-icon" aria-hidden="true">▤</span><span class="nav-label">Study</span>
         </button>
@@ -6417,18 +6420,29 @@ main > #ai.active {
                 </button>
             </div>
 
-            <section class="dashboard-card" id="dailyPlannerCard" aria-labelledby="dailyPlannerTitle">
-                <div class="dashboard-title"><span id="dailyPlannerTitle">🗓️ Daily planner</span></div>
-                <p class="horizon-muted-copy" id="dailyPlannerSummary" aria-live="polite">Review today’s tasks and calendar, then ask Horizon AI to build a plan.</p>
-                <div class="dashboard-flex-row" style="gap:10px;flex-wrap:wrap;">
-                    <button class="setting-button" id="dailyPlannerAiBtn" type="button">Plan my day with AI</button>
-                    <button class="setting-button" id="dailyPlannerNotifBtn" type="button">Set up reminders</button>
-                </div>
-                <p class="horizon-muted-copy" style="font-size:12px;margin-bottom:0;">AI uses your current task and calendar details. Reminder delivery follows your notification settings and device permissions.</p>
-            </section>
+
 
         </section>
 
+
+        <section class="section" id="planner" aria-labelledby="plannerHeading">
+            <div class="planner-shell">
+                <header class="horizon-page-heading planner-heading">
+                    <div><p class="horizon-eyebrow">YOUR SCHEDULE</p><h1 id="plannerHeading">Daily planner</h1><p class="horizon-page-description">Plan time blocks, appointments, routines, and tasks in one editable schedule.</p></div>
+                    <button class="setting-button planner-add-button" id="plannerAddBtn" type="button">＋ Add to planner</button>
+                </header>
+                <div class="planner-toolbar">
+                    <div class="planner-date-controls"><button class="setting-button" id="plannerPrevDay" type="button" aria-label="Previous day">‹</button><button class="setting-button" id="plannerToday" type="button">Today</button><button class="setting-button" id="plannerNextDay" type="button" aria-label="Next day">›</button><input id="plannerDate" type="date" aria-label="Planner date"></div>
+                    <button class="setting-button planner-ai-button" id="plannerAskAi" type="button">Ask Horizon AI about this schedule</button>
+                </div>
+                <div class="planner-summary" id="plannerSummary" aria-live="polite"></div>
+                <div class="planner-columns">
+                    <section class="planner-day-card"><div class="planner-card-heading"><h2 id="plannerDayHeading">Today</h2><span id="plannerDayCount">0 items</span></div><div id="plannerTimeline" class="planner-timeline" aria-live="polite"></div></section>
+                    <aside class="planner-side-card"><h2>Schedule settings</h2><label class="planner-check"><input id="plannerNotifications" type="checkbox"> Remind me about scheduled items</label><p>Notifications use Horizon’s existing push service. Enable notifications for this device in Settings to receive reminders when Horizon is closed.</p><button class="setting-button" id="plannerOpenNotifications" type="button">Open notification settings</button><div class="planner-related" id="plannerRelated"></div></aside>
+                </div>
+            </div>
+            <div class="planner-modal" id="plannerModal" hidden><div class="planner-modal-backdrop" data-planner-close></div><form class="planner-modal-card" id="plannerForm"><div class="planner-modal-heading"><h2 id="plannerFormHeading">Add to planner</h2><button type="button" class="planner-close" data-planner-close aria-label="Close">×</button></div><label>What are you planning?<input id="plannerTitle" maxlength="120" required></label><div class="planner-form-grid"><label>Date<input id="plannerEntryDate" type="date" required></label><label>Start time<input id="plannerEntryTime" type="time" required></label><label>Duration<select id="plannerDuration"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60" selected>1 hour</option><option value="90">1.5 hours</option><option value="120">2 hours</option><option value="custom">Custom</option></select></label><label>Category<select id="plannerCategory"><option value="personal">Personal</option><option value="study">Study</option><option value="work">Work</option><option value="health">Health</option><option value="break">Break</option><option value="appointment">Appointment</option><option value="other">Other</option></select></label><label id="plannerCustomDurationWrap" hidden>Custom minutes<input id="plannerCustomDuration" type="number" min="5" max="720" value="60"></label><label>Reminder<select id="plannerReminder"><option value="0">At start time</option><option value="5">5 minutes before</option><option value="15">15 minutes before</option><option value="30">30 minutes before</option></select></label></div><label>Notes<textarea id="plannerNotes" rows="3" maxlength="1000"></textarea></label><label class="planner-link-task"><input id="plannerLinkTask" type="checkbox"> Link this time block to an existing task</label><select id="plannerTaskSelect" hidden aria-label="Choose task"></select><div class="planner-form-actions"><button class="setting-button" type="button" data-planner-close>Cancel</button><button class="setting-button planner-save" type="submit">Save schedule item</button></div><p class="planner-form-status" id="plannerFormStatus" role="status"></p></form></div>
+        </section>
 
         <!-- TASK MANAGER: existing task controls retained with their original IDs -->
         <section class="section" id="taskManager" aria-labelledby="taskManagerHeading">
@@ -10414,6 +10428,7 @@ main > #ai.active {
             new Date();
 
         let currentTasksCache = [];
+        let plannerEntriesCache = [];
 
         let taskWriteInProgress = false;
 
@@ -17267,11 +17282,13 @@ document.documentElement.classList.toggle(
             stepGoal: 10000,
             deadlineWarningsEnabled: true,
             deadlineOffsetsMinutes: [1440, 60],
-            studyNudgesEnabled: true
+            studyNudgesEnabled: true,
+            plannerEnabled: true
         }));
         if (!Array.isArray(pushSettings.deadlineOffsetsMinutes)) pushSettings.deadlineOffsetsMinutes = [1440, 60];
         if (typeof pushSettings.deadlineWarningsEnabled !== "boolean") pushSettings.deadlineWarningsEnabled = true;
         if (typeof pushSettings.studyNudgesEnabled !== "boolean") pushSettings.studyNudgesEnabled = true;
+        if (typeof pushSettings.plannerEnabled !== "boolean") pushSettings.plannerEnabled = true;
 
         function isIOSStandalone() {
             const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
@@ -17310,6 +17327,7 @@ document.documentElement.classList.toggle(
                 deadlineTimezone: -new Date().getTimezoneOffset() / 60,
                 prayerTimes: prayerTimes,
                 tasks: currentUser ? currentTasksCache : guestTasks,
+                plannerEntries: plannerEntriesCache,
                 studySubjects: typeof loadStudySubjects === "function" ? loadStudySubjects() : [],
                 todaySteps: todaySteps || 0
             };
@@ -23963,8 +23981,9 @@ document.documentElement.classList.toggle(
                 }
             };
             window._horizonRefreshCalendar = function(){ updateCalendarUI(); renderCalendar(); };
-            window.__horizonPlannerEvents = function(){
-                return getEventsForDate(getTodayKey()).slice(0, 30).map(ev => ({
+            window.__horizonPlannerEvents = function(dateKey){
+                const key = typeof dateKey === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateKey) ? dateKey : getTodayKey();
+                return getEventsForDate(key).slice(0, 30).map(ev => ({
                     title: String(ev.title || "").slice(0, 160), date: ev.date,
                     startTime: ev.startTime || "", endTime: ev.endTime || "",
                     type: ev.type || "other", repeat: ev.repeat || "none",
@@ -23985,6 +24004,13 @@ document.documentElement.classList.toggle(
            ===================================================== */
         window.__horizonAiCreatedTasks = window.__horizonAiCreatedTasks || new Set();
         window.__paBridge = {
+            isSignedIn() { return !!currentUser; },
+            plannerRemindersEnabled() { return pushSettings?.plannerEnabled !== false; },
+            async setPlannerRemindersEnabled(enabled) {
+                pushSettings.plannerEnabled = enabled === true;
+                localStorage.setItem("dailykrd_push_settings", JSON.stringify(pushSettings));
+                return await syncPushPreferences();
+            },
             lang() {
                 return currentLanguage;
             },
@@ -24001,6 +24027,121 @@ document.documentElement.classList.toggle(
                         time: task.reminderTime || null
                     }))
                 };
+            },
+            tasksForDate(date) {
+                const key = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : getTodayKey();
+                return getTasksForDate(getActiveTasksSource(), key).slice(0, 100).map(task => ({
+                    id: String(task.id || ""), text: String(task.text || "").slice(0, 120), date: key,
+                    priority: task.priority || "medium", time: task.reminderTime || "",
+                    done: isTaskCompletedOnDate(task, key)
+                }));
+            },
+            async setTaskCompletedForDate(taskId, date, completed) {
+                const key = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : getTodayKey();
+                const task = getActiveTasksSource().find(item => String(item.id) === String(taskId));
+                if (!task) throw new Error("That task is no longer available.");
+                if (!currentUser) {
+                    const found = guestTasks.find(item => String(item.id) === String(taskId));
+                    if (!found) throw new Error("That task is no longer available.");
+                    found.completedDates = Array.isArray(found.completedDates) ? found.completedDates : [];
+                    found.completedDates = completed
+                        ? [...new Set([...found.completedDates, key])]
+                        : found.completedDates.filter(day => day !== key);
+                    if (!found.repeat || found.repeat === "once") found.completed = completed === true;
+                    localStorage.setItem("dailykrd_guest_tasks", JSON.stringify(guestTasks));
+                } else if (task.repeat && task.repeat !== "once") {
+                    const dates = Array.isArray(task.completedDates) ? task.completedDates : [];
+                    const nextDates = completed ? [...new Set([...dates, key])] : dates.filter(day => day !== key);
+                    await updateDoc(doc(db, "users", currentUser.uid, "tasks", task.id), { completedDates: nextDates });
+                } else {
+                    await updateDoc(doc(db, "users", currentUser.uid, "tasks", task.id), { completed: completed === true });
+                }
+                refreshTasks();
+                renderCalendar();
+                triggerPushSync();
+                document.dispatchEvent(new CustomEvent("horizon:planner-updated", { detail: { date: key } }));
+                return true;
+            },
+            async plannerEntries(date) {
+                const key = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : getTodayKey();
+                let entries = [];
+                if (currentUser) {
+                    const snap = await getDocs(collection(db, "users", currentUser.uid, "plannerEntries"));
+                    entries = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                    let guest = [];
+                    try { guest = JSON.parse(localStorage.getItem("dailykrd_planner_entries") || "[]"); } catch {}
+                    const known = new Set(entries.map(e => e.id));
+                    for (const item of guest) {
+                        if (!item?.id || known.has(item.id)) continue;
+                        const { id, ...data } = item;
+                        await setDoc(doc(db, "users", currentUser.uid, "plannerEntries", id), data, { merge: true });
+                        entries.push(item);
+                    }
+                    if (guest.length) localStorage.removeItem("dailykrd_planner_entries");
+                    plannerEntriesCache = entries;
+                    if (pushSettings?.masterEnabled) triggerPushSync();
+                } else {
+                    try { entries = JSON.parse(localStorage.getItem("dailykrd_planner_entries") || "[]"); }
+                    catch { entries = []; }
+                }
+                return entries.filter(e => e && e.date === key).sort((a,b) => String(a.startTime).localeCompare(String(b.startTime)));
+            },
+            async plannerEntryById(id) {
+                if (typeof id !== "string" || !/^[\w-]{1,80}$/.test(id)) return null;
+                if (currentUser) {
+                    const snap = await getDocs(collection(db, "users", currentUser.uid, "plannerEntries"));
+                    const found = snap.docs.find(d => d.id === id);
+                    return found ? { id: found.id, ...found.data() } : null;
+                }
+                try {
+                    const entries = JSON.parse(localStorage.getItem("dailykrd_planner_entries") || "[]");
+                    return Array.isArray(entries) ? entries.find(e => e?.id === id) || null : null;
+                } catch { return null; }
+            },
+            async savePlannerEntry(raw) {
+                const title = String(raw?.title || "").trim().slice(0, 120);
+                const date = String(raw?.date || "");
+                const startTime = String(raw?.startTime || "");
+                const durationMinutes = Number(raw?.durationMinutes);
+                if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime))
+                    throw new Error("A title, date, and valid start time are required.");
+                if (!Number.isInteger(durationMinutes) || durationMinutes < 5 || durationMinutes > 720)
+                    throw new Error("Duration must be between 5 minutes and 12 hours.");
+                const id = /^[\w-]{1,80}$/.test(String(raw?.id || "")) ? String(raw.id) : (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
+                const entry = { id, title, date, startTime, durationMinutes,
+                    category: ["personal","study","work","health","break","appointment","other"].includes(raw?.category) ? raw.category : "personal",
+                    notes: String(raw?.notes || "").slice(0, 1000), reminderMinutes: [0,5,15,30].includes(Number(raw?.reminderMinutes)) ? Number(raw.reminderMinutes) : 0,
+                    taskId: typeof raw?.taskId === "string" ? raw.taskId.slice(0, 100) : "", updatedAt: Date.now() };
+                if (currentUser) {
+                    const { id: _id, ...data } = entry;
+                    await setDoc(doc(db, "users", currentUser.uid, "plannerEntries", id), data, { merge: true });
+                    plannerEntriesCache = [...plannerEntriesCache.filter(e => e.id !== id), entry];
+                } else {
+                    let all = [];
+                    try { all = JSON.parse(localStorage.getItem("dailykrd_planner_entries") || "[]"); } catch {}
+                    all = [...all.filter(e => e.id !== id), entry];
+                    localStorage.setItem("dailykrd_planner_entries", JSON.stringify(all));
+                    plannerEntriesCache = all;
+                }
+                triggerPushSync();
+                if (pushSettings?.masterEnabled) syncPushPreferences().catch(err => console.warn("Planner reminder sync failed", err));
+                document.dispatchEvent(new CustomEvent("horizon:planner-updated", { detail: { date } }));
+                return entry;
+            },
+            async deletePlannerEntry(id) {
+                if (typeof id !== "string" || !/^[\w-]{1,80}$/.test(id)) throw new Error("Invalid planner item.");
+                const prior = await this.plannerEntryById(id);
+                if (currentUser) await deleteDoc(doc(db, "users", currentUser.uid, "plannerEntries", id));
+                else {
+                    let all = [];
+                    try { all = JSON.parse(localStorage.getItem("dailykrd_planner_entries") || "[]"); } catch {}
+                    localStorage.setItem("dailykrd_planner_entries", JSON.stringify(all.filter(e => e.id !== id)));
+                }
+                plannerEntriesCache = plannerEntriesCache.filter(e => e.id !== id);
+                triggerPushSync();
+                if (pushSettings?.masterEnabled) syncPushPreferences().catch(err => console.warn("Planner reminder sync failed", err));
+                document.dispatchEvent(new CustomEvent("horizon:planner-updated", { detail: { date: prior?.date || getTodayKey() } }));
+                return true;
             },
             flashcards() {
                 return flashcardDecks
@@ -26146,7 +26287,7 @@ document.documentElement.classList.toggle(
         function aiBuildContext() {
             let tasks = null; try { tasks = window.__paBridge?.todayTasks?.() || null; } catch(e) {}
             const localDate = tasks && /^\d{4}-\d{2}-\d{2}$/.test(tasks.date || "") ? tasks.date : new Date().getFullYear()+"-"+String(new Date().getMonth()+1).padStart(2,"0")+"-"+String(new Date().getDate()).padStart(2,"0");
-            return { today: localDate, tasks, permission: aiSettings.permission };
+            return { today: localDate, tasks, planner: window.__horizonPlannerContext || null, permission: aiSettings.permission };
         }
         function aiExtractAction(text) {
             const match = String(text||"").match(/\{\s*"horizon_action"\s*:\s*(\{[\s\S]*?\})\s*\}/);
@@ -26786,6 +26927,25 @@ document.documentElement.classList.toggle(
                     const result=await window.__paBridge?.createAiTask?.(args);
                     aiLogAction('Create task: '+args.text,result?.ok?'completed':'failed');
                     return result||{ok:false,error:'Task service unavailable'};
+                }
+                if(operation==='planner_read') {
+                    const date=/^\d{4}-\d{2}-\d{2}$/.test(args.date||'')?args.date:(window.__paBridge?.todayTasks?.().date||'');
+                    const [blocks,tasks]=await Promise.all([window.__paBridge.plannerEntries(date),Promise.resolve(window.__paBridge.tasksForDate(date))]);
+                    const events=window.__horizonPlannerEvents?.(date)||[];
+                    return {ok:true,date,plannerEntries:blocks,tasks,calendarEvents:events};
+                }
+                if(operation==='planner_create'||operation==='planner_update') {
+                    const date=args.date||window.__horizonPlannerContext?.date||window.__paBridge.todayTasks?.().date;
+                    const prior=operation==='planner_update'?await window.__paBridge.plannerEntryById(args.id):null;
+                    if(operation==='planner_update'&&!prior)throw new Error('Planner item not found. Read the planner again and retry.');
+                    const entry=await window.__paBridge.savePlannerEntry({id:operation==='planner_update'?args.id:undefined,title:args.title||args.text||prior?.title,date:args.date||prior?.date,startTime:args.time||args.startTime||prior?.startTime,durationMinutes:args.durationMinutes||prior?.durationMinutes||60,category:args.category||prior?.category||'personal',notes:args.notes??prior?.notes??'',reminderMinutes:args.reminderMinutes??prior?.reminderMinutes??0,taskId:args.taskId??prior?.taskId??''});
+                    aiLogAction((operation==='planner_create'?'Create':'Update')+' planner item: '+entry.title,'completed');
+                    return {ok:true,entry};
+                }
+                if(operation==='planner_delete') {
+                    await window.__paBridge.deletePlannerEntry(args.id);
+                    aiLogAction('Delete planner item: '+args.id,'completed');
+                    return {ok:true,status:'Planner item deleted.'};
                 }
                 if(operation==='send_notification') {
                     const result=await window.horizonSendAINotification(args.title||"Horizon AI",args.message);
@@ -30388,63 +30548,87 @@ document.getElementById("dashboardLayoutRename").textContent=t("rename");
 })();
 </script>
 
-<script id="horizon-daily-planner-v1">
-(() => {
-  const byId = id => document.getElementById(id);
-  const summary = byId("dailyPlannerSummary");
-  const todayKey = () => {
-    try { return window.__paBridge?.todayTasks?.()?.date || new Date().toISOString().slice(0, 10); }
-    catch { return new Date().toISOString().slice(0, 10); }
-  };
-  function refreshSummary() {
-    if (!summary) return;
-    let taskText = "tasks are loading";
-    try {
-      const data = window.__paBridge?.todayTasks?.();
-      if (data) {
-        const open = (data.items || []).filter(x => !x.done).length;
-        const done = (data.items || []).filter(x => x.done).length;
-        taskText = `${open} open task${open === 1 ? "" : "s"}, ${done} completed`;
-      }
-    } catch {}
-    let eventCount = 0;
-    try { eventCount = window.__horizonPlannerEvents?.()?.length || 0; } catch {}
-    summary.textContent = `Today (${todayKey()}): ${taskText}. ${eventCount ? `${eventCount} calendar item${eventCount === 1 ? "" : "s"} shown.` : "Open Calendar to load today’s events."}`;
+
+
+<style id="horizon-planner-v2">
+.planner-shell{width:min(1040px,100%);margin:0 auto;padding:clamp(16px,3vw,32px);box-sizing:border-box}
+.planner-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:20px}
+.planner-heading h1{margin:0;font-size:clamp(27px,4vw,38px)}
+.planner-heading p{margin:6px 0 0}
+.planner-add-button,.planner-save{background:var(--accent,#6678ff)!important;color:#fff!important;border:0!important}
+.planner-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0}
+.planner-date-controls{display:flex;gap:8px;align-items:center}
+.planner-date-controls input{min-height:40px;border:1px solid var(--border-color,rgba(120,120,140,.25));border-radius:11px;background:var(--card-bg,white);color:inherit;padding:7px 10px}
+.planner-columns{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:16px;align-items:start}
+.planner-day-card,.planner-side-card{background:var(--card-bg,rgba(255,255,255,.86));border:1px solid var(--border-color,rgba(120,120,140,.16));border-radius:20px;padding:clamp(16px,2.5vw,24px);box-shadow:0 8px 28px rgba(30,40,70,.06)}
+.dark .planner-day-card,.dark .planner-side-card{background:var(--card-bg,#22242b)}
+.planner-card-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.planner-card-heading h2,.planner-side-card h2{margin:0;font-size:19px}
+.planner-card-heading span{opacity:.68;font-size:13px}
+.planner-timeline{display:flex;flex-direction:column;gap:9px}
+.planner-item{display:grid;grid-template-columns:68px minmax(0,1fr) auto;gap:12px;align-items:start;padding:13px;border:1px solid var(--border-color,rgba(120,120,140,.14));border-radius:14px;background:var(--surface-bg,rgba(120,130,160,.055))}
+.planner-item-time{font-variant-numeric:tabular-nums;font-weight:700;color:var(--accent,#6678ff);padding-top:2px}
+.planner-item-title{font-weight:650;overflow-wrap:anywhere}
+.planner-item-meta{font-size:12px;opacity:.68;margin-top:4px}
+.planner-item-actions{display:flex;gap:5px}
+.planner-item-actions button,.planner-close{border:0;background:transparent;color:inherit;border-radius:9px;padding:6px 9px;cursor:pointer}
+.planner-item-actions button:hover,.planner-close:hover{background:rgba(120,130,160,.12)}
+.planner-item.task{border-inline-start:3px solid #65a9ef}.planner-item.event{border-inline-start:3px solid #c58ae8}.planner-item.block{border-inline-start:3px solid var(--accent,#6678ff)}
+.planner-summary{min-height:20px;font-size:13px;opacity:.72;margin:8px 2px}
+.planner-side-card p{font-size:13px;line-height:1.5;opacity:.72}
+.planner-check,.planner-link-task{display:flex;align-items:center;gap:9px;font-weight:600;margin:14px 0}
+.planner-related{margin-top:18px;padding-top:14px;border-top:1px solid var(--border-color,rgba(120,120,140,.16));font-size:13px;line-height:1.55}
+.planner-modal[hidden]{display:none!important}.planner-modal{position:fixed;z-index:9000;inset:0;display:grid;place-items:center;padding:16px}
+.planner-modal-backdrop{position:absolute;inset:0;background:rgba(10,12,20,.58);backdrop-filter:blur(4px)}
+.planner-modal-card{position:relative;width:min(560px,100%);max-height:min(88dvh,800px);overflow:auto;padding:22px;border-radius:22px;background:var(--card-bg,#fff);color:var(--text-color,#171824);box-shadow:0 25px 80px rgba(0,0,0,.3);display:grid;gap:13px}
+.dark .planner-modal-card{background:#24252b;color:#f5f5f8}
+.planner-modal-heading{display:flex;justify-content:space-between;align-items:center}.planner-modal-heading h2{margin:0;font-size:21px}
+.planner-modal-card label{display:grid;gap:6px;font-size:13px;font-weight:600}
+.planner-modal-card input:not([type=checkbox]),.planner-modal-card select,.planner-modal-card textarea{width:100%;box-sizing:border-box;min-height:42px;padding:9px 11px;border-radius:10px;border:1px solid var(--border-color,rgba(120,120,140,.25));background:var(--surface-bg,#fff);color:inherit;font:inherit}
+.planner-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.planner-form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
+.planner-form-status{min-height:18px;margin:0;color:#b42318;font-size:13px}
+@media(max-width:760px){.planner-shell{padding:16px 14px 100px}.planner-heading{align-items:flex-start;flex-direction:column}.planner-add-button,.planner-ai-button{width:100%}.planner-columns{grid-template-columns:1fr}.planner-item{grid-template-columns:56px minmax(0,1fr) auto;gap:8px;padding:11px}.planner-form-grid{grid-template-columns:1fr 1fr}.planner-item-actions{flex-direction:column}.planner-date-controls{width:100%;justify-content:space-between}.planner-date-controls input{flex:1;min-width:0}}
+@media(max-width:380px){.planner-form-grid{grid-template-columns:1fr}}
+</style>
+<script id="horizon-planner-controller-v2">
+(async () => {
+ while(!window.__paBridge) await new Promise(resolve=>setTimeout(resolve,50));
+ const $=id=>document.getElementById(id), dateInput=$("plannerDate"), modal=$("plannerModal"), form=$("plannerForm");
+ if(!dateInput||!modal||!form)return;
+ const today=()=>window.__paBridge.todayTasks()?.date||new Date().toISOString().slice(0,10);
+ let editingId="", entries=[];
+ const dateShift=(value,amount)=>{const d=new Date(value+"T12:00:00");d.setDate(d.getDate()+amount);return d.toISOString().slice(0,10)};
+ const niceDate=value=>new Date(value+"T12:00:00").toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric",year:"numeric"});
+ const escape=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const durationLabel=n=>n>=60?`${Math.floor(n/60)}h${n%60?` ${n%60}m`:""}`:`${n}m`;
+ function edit(entry=null){editingId=entry?.id||"";$('plannerFormHeading').textContent=entry?"Edit schedule item":"Add to planner";$('plannerTitle').value=entry?.title||"";$('plannerEntryDate').value=entry?.date||dateInput.value;$('plannerEntryTime').value=entry?.startTime||"09:00";$('plannerCategory').value=entry?.category||"personal";$('plannerNotes').value=entry?.notes||"";$('plannerReminder').value=String(entry?.reminderMinutes??0);$('plannerDuration').value=[15,30,45,60,90,120].includes(Number(entry?.durationMinutes))?String(entry.durationMinutes):"custom";$('plannerCustomDuration').value=entry?.durationMinutes||60;$('plannerCustomDurationWrap').hidden=$('plannerDuration').value!=="custom";$('plannerLinkTask').checked=!!entry?.taskId;$('plannerTaskSelect').hidden=!entry?.taskId;fillTaskOptions(entry?.taskId||"");$('plannerFormStatus').textContent="";modal.hidden=false;$('plannerTitle').focus();}
+ function fillTaskOptions(selected=""){$('plannerTaskSelect').innerHTML='<option value="">Choose a task</option>'+((window.__paBridge.tasksForDate(dateInput.value)||[]).map(t=>`<option value="${escape(t.id)}" ${t.id===selected?"selected":""}>${escape(t.text)}</option>`).join(""));}
+ function addCard(item,type){
+  const row=document.createElement("article");row.className=`planner-item ${type}`;
+  const time=item.startTime||item.time||"Any time", title=item.title||item.text||"Schedule item";
+  const meta=type==="block"?`${item.category||"Personal"} · ${durationLabel(Number(item.durationMinutes)||60)}${item.notes?` · ${item.notes}`:""}${item.task?` · Linked task${item.task.done?" complete":""}`:""}`:type==="task"?`${item.priority||"medium"} priority${item.done?" · completed":""}`:`${item.type||"event"}${item.endTime?` · ends ${item.endTime}`:""}${item.description?` · ${item.description}`:""}`;
+  row.innerHTML=`<div class="planner-item-time">${escape(time)}</div><div><div class="planner-item-title">${escape(title)}</div><div class="planner-item-meta">${escape(meta)}</div></div><div class="planner-item-actions"></div>`;
+  const actions=row.querySelector(".planner-item-actions");
+  if(type==="block"){
+   if(item.task){const check=document.createElement("input");check.type="checkbox";check.checked=!!item.task.done;check.setAttribute("aria-label",`${check.checked?"Mark incomplete":"Complete"} linked task: ${item.task.text}`);check.onchange=async()=>{check.disabled=true;try{await window.__paBridge.setTaskCompletedForDate(item.task.id,dateInput.value,check.checked);await render()}catch(e){check.checked=!check.checked;$('plannerSummary').textContent=e.message||"Could not update the linked task."}finally{check.disabled=false}};actions.appendChild(check)}
+   const editBtn=document.createElement("button");editBtn.type="button";editBtn.textContent="Edit";editBtn.setAttribute("aria-label","Edit "+title);editBtn.onclick=()=>edit(item);
+   const del=document.createElement("button");del.type="button";del.textContent="Delete";del.setAttribute("aria-label","Delete "+title);del.onclick=async()=>{if(!confirm(`Delete “${title}” from your planner?`))return;try{await window.__paBridge.deletePlannerEntry(item.id);await render()}catch(e){$('plannerSummary').textContent=e.message||"Could not delete this item."}};
+   actions.append(editBtn,del);
+  }else if(type==="task"){
+   const check=document.createElement("input");check.type="checkbox";check.checked=!!item.done;check.setAttribute("aria-label",`${check.checked?"Mark incomplete":"Complete"} task: ${item.text}`);check.onchange=async()=>{check.disabled=true;try{await window.__paBridge.setTaskCompletedForDate(item.id,dateInput.value,check.checked);await render()}catch(e){check.checked=!check.checked;$('plannerSummary').textContent=e.message||"Could not update this task."}finally{check.disabled=false}};
+   const schedule=document.createElement("button");schedule.type="button";schedule.textContent="Schedule";schedule.setAttribute("aria-label","Schedule task: "+item.text);schedule.onclick=()=>edit({title:item.text,date:dateInput.value,startTime:item.time||"09:00",durationMinutes:30,category:"personal",taskId:item.id});actions.append(check,schedule);
   }
-  byId("dailyPlannerAiBtn")?.addEventListener("click", () => {
-    refreshSummary();
-    let tasks = null;
-    try { tasks = window.__paBridge?.todayTasks?.() || null; } catch {}
-    let events = [];
-    try { events = window.__horizonPlannerEvents?.() || []; } catch {}
-    const eventLines = events.map(e => `- ${e.startTime || ""} ${e.title}${e.endTime ? `–${e.endTime}` : ""}${e.description ? `: ${e.description}` : ""}`.trim()).join("\n");
-    const taskLines = (tasks?.items || []).map(t => `- ${t.done ? "Done" : "Open"}: ${t.text}${t.time ? ` at ${t.time}` : ""} (${t.priority || "medium"})`).join("\n") || "No task details loaded yet.";
-    const prompt = `Help me make a practical daily plan for ${todayKey()}. Read the tasks and calendar details below, prioritize them, and suggest realistic time blocks with breaks. If I ask you to add tasks, use Horizon's task action so they save to my account. If Full access is enabled, you may add the tasks I directly request; otherwise show me the normal confirmation. Do not claim a reminder was sent unless the notification action succeeds.\n\nToday's tasks:\n${taskLines}\n\nToday's calendar:\n${eventLines || "No calendar events are scheduled for today."}`;
-    if (typeof window.showSection === "function") window.showSection("ai");
-    const input = byId("aiInput");
-    const send = byId("aiSendBtn");
-    if (!input || !send) {
-      if (summary) summary.textContent = "Horizon AI is unavailable right now. Open the AI tab and try again.";
-      return;
-    }
-    input.value = prompt;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-    input.focus();
-    send.click();
-  });
-  byId("dailyPlannerNotifBtn")?.addEventListener("click", () => {
-    if (typeof window.showSection === "function") window.showSection("settings");
-    const card = byId("notificationsSettingsCard");
-    card?.scrollIntoView({ behavior: "smooth", block: "center" });
-    const master = byId("masterNotificationBtn");
-    master?.focus({ preventScroll: true });
-    if (summary) summary.textContent = "Use the notification control below to enable device reminders. Your browser may ask for permission.";
-  });
-  document.addEventListener("horizon:calendar-open", refreshSummary);
-  document.addEventListener("horizon:tasks-updated", refreshSummary);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshSummary(); });
-  window.setTimeout(refreshSummary, 900);
+  $("plannerTimeline").appendChild(row);
+ }
+ async function render(){if(!dateInput.value)dateInput.value=today();$('plannerDayHeading').textContent=niceDate(dateInput.value);$('plannerTimeline').innerHTML='<div class="planner-summary">Loading your schedule…</div>';try{const blocks=await window.__paBridge.plannerEntries(dateInput.value);entries=blocks;const tasks=window.__paBridge.tasksForDate(dateInput.value)||[];const events=window.__horizonPlannerEvents?.(dateInput.value)||[];const taskById=new Map(tasks.map(task=>[task.id,task]));const linkedIds=new Set();const blockCards=blocks.map(block=>{const task=taskById.get(block.taskId);if(task)linkedIds.add(task.id);return {...block,task,_kind:"block"}});const timeline=[...blockCards,...tasks.filter(task=>!linkedIds.has(task.id)).map(x=>({...x,_kind:"task"})),...events.map(x=>({...x,_kind:"event"}))].sort((a,b)=>String(a.startTime||a.time||"99:99").localeCompare(String(b.startTime||b.time||"99:99")));window.__horizonPlannerContext={date:dateInput.value,items:blocks,tasks,calendarEvents:events};const host=$("plannerTimeline");host.innerHTML="";timeline.forEach(x=>addCard(x,x._kind));$('plannerDayCount').textContent=`${timeline.length} item${timeline.length===1?"":"s"}`;if(!timeline.length)host.innerHTML='<div class="planner-summary">No schedule items yet. Add a time block, or use Tasks and Calendar to create linked items.</div>';$("plannerRelated").textContent=`${blocks.length} planner block${blocks.length===1?"":"s"} · ${tasks.length} task${tasks.length===1?"":"s"} · ${events.length} calendar event${events.length===1?"":"s"}`;$('plannerSummary').textContent=window.__paBridge.isSignedIn()?"Synced to your Horizon account.":"Saved on this device. Sign in to sync this schedule across devices.";document.dispatchEvent(new CustomEvent("horizon:planner-context",{detail:window.__horizonPlannerContext}));}catch(e){$('plannerTimeline').innerHTML="";$('plannerSummary').textContent=e.message||"Could not load this date’s planner."}}
+ dateInput.value=today();$("plannerPrevDay").onclick=()=>{dateInput.value=dateShift(dateInput.value,-1);render()};$("plannerNextDay").onclick=()=>{dateInput.value=dateShift(dateInput.value,1);render()};$("plannerToday").onclick=()=>{dateInput.value=today();render()};dateInput.onchange=render;
+ $("plannerAddBtn").onclick=()=>edit();document.querySelectorAll("[data-planner-close]").forEach(x=>x.onclick=()=>{modal.hidden=true});document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!modal.hidden)modal.hidden=true});$('plannerDuration').onchange=()=>{$('plannerCustomDurationWrap').hidden=$('plannerDuration').value!=="custom"};$('plannerLinkTask').onchange=e=>{$('plannerTaskSelect').hidden=!e.target.checked;if(e.target.checked)fillTaskOptions()};
+ form.onsubmit=async e=>{e.preventDefault();const duration=$('plannerDuration').value==="custom"?Number($('plannerCustomDuration').value):Number($('plannerDuration').value);const taskId=$('plannerLinkTask').checked?$('plannerTaskSelect').value:"";try{const saved=await window.__paBridge.savePlannerEntry({id:editingId,title:$('plannerTitle').value,date:$('plannerEntryDate').value,startTime:$('plannerEntryTime').value,durationMinutes:duration,category:$('plannerCategory').value,notes:$('plannerNotes').value,reminderMinutes:Number($('plannerReminder').value),taskId});modal.hidden=true;dateInput.value=saved.date;await render()}catch(err){$('plannerFormStatus').textContent=err.message||"Could not save this schedule item."}};
+ $("plannerNotifications").checked=window.__paBridge.plannerRemindersEnabled();$("plannerNotifications").onchange=()=>{window.__paBridge.setPlannerRemindersEnabled($("plannerNotifications").checked).catch(e=>$('plannerSummary').textContent="Reminder preference saved here; sync failed: "+e.message)};
+ $("plannerOpenNotifications").onclick=()=>{if(typeof window.showSection==="function")window.showSection("settings");document.getElementById("notificationsSettingsCard")?.scrollIntoView({behavior:"smooth",block:"center"})};
+ $("plannerAskAi").onclick=async()=>{await render();const ctx=window.__horizonPlannerContext||{date:dateInput.value,items:[]};const timeline=ctx.items.map(i=>`${i.startTime} · ${i.title} (${i.durationMinutes} min)`).join("\n")||"No standalone planner blocks yet.";const tasks=(window.__paBridge.tasksForDate(dateInput.value)||[]).map(t=>`${t.time||"unscheduled"} · ${t.done?"done":"open"} task: ${t.text}`).join("\n")||"No tasks.";const events=(window.__horizonPlannerEvents?.(dateInput.value)||[]).map(x=>`${x.startTime||"unscheduled"} · event: ${x.title}`).join("\n")||"No events.";const input=$("aiInput");if(typeof window.showSection==="function")window.showSection("ai");if(input){input.value=`Read my ${dateInput.value} planner, tasks, and events below. Wait for my instruction before changing anything. When I explicitly ask you to add, edit, or delete a planner block, use the planner tools and preserve unrelated entries.\n\nPlanner blocks:\n${timeline}\n\nTasks:\n${tasks}\n\nCalendar events:\n${events}`;input.dispatchEvent(new Event("input",{bubbles:true}));input.focus();}};
+ document.addEventListener("horizon:planner-updated",e=>{if(!e.detail?.date||e.detail.date===dateInput.value)render()});document.addEventListener("horizon:calendar-open",()=>{if($("planner").classList.contains("active"))render()});$("plannerTab").addEventListener("click",render);window.__horizonRenderPlanner=render;
 })();
 </script>
 
