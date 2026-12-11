@@ -6417,6 +6417,16 @@ main > #ai.active {
                 </button>
             </div>
 
+            <section class="dashboard-card" id="dailyPlannerCard" aria-labelledby="dailyPlannerTitle">
+                <div class="dashboard-title"><span id="dailyPlannerTitle">🗓️ Daily planner</span></div>
+                <p class="horizon-muted-copy" id="dailyPlannerSummary" aria-live="polite">Review today’s tasks and calendar, then ask Horizon AI to build a plan.</p>
+                <div class="dashboard-flex-row" style="gap:10px;flex-wrap:wrap;">
+                    <button class="setting-button" id="dailyPlannerAiBtn" type="button">Plan my day with AI</button>
+                    <button class="setting-button" id="dailyPlannerNotifBtn" type="button">Set up reminders</button>
+                </div>
+                <p class="horizon-muted-copy" style="font-size:12px;margin-bottom:0;">AI uses your current task and calendar details. Reminder delivery follows your notification settings and device permissions.</p>
+            </section>
+
         </section>
 
 
@@ -23953,6 +23963,14 @@ document.documentElement.classList.toggle(
                 }
             };
             window._horizonRefreshCalendar = function(){ updateCalendarUI(); renderCalendar(); };
+            window.__horizonPlannerEvents = function(){
+                return getEventsForDate(getTodayKey()).slice(0, 30).map(ev => ({
+                    title: String(ev.title || "").slice(0, 160), date: ev.date,
+                    startTime: ev.startTime || "", endTime: ev.endTime || "",
+                    type: ev.type || "other", repeat: ev.repeat || "none",
+                    description: String(ev.description || "").slice(0, 300)
+                }));
+            };
             document.addEventListener('horizon:calendar-open', window._horizonRefreshCalendar);
 
         })();
@@ -30367,6 +30385,66 @@ document.getElementById("dashboardLayoutRename").textContent=t("rename");
  const viewport=window.visualViewport;if(!viewport)return;
  const sync=()=>{document.documentElement.style.setProperty('--horizon-vv-height',viewport.height+'px');document.documentElement.style.setProperty('--horizon-vv-top',viewport.offsetTop+'px');};
  viewport.addEventListener('resize',sync);viewport.addEventListener('scroll',sync);document.getElementById('aiInput')?.addEventListener('focus',sync);sync();
+})();
+</script>
+
+<script id="horizon-daily-planner-v1">
+(() => {
+  const byId = id => document.getElementById(id);
+  const summary = byId("dailyPlannerSummary");
+  const todayKey = () => {
+    try { return window.__paBridge?.todayTasks?.()?.date || new Date().toISOString().slice(0, 10); }
+    catch { return new Date().toISOString().slice(0, 10); }
+  };
+  function refreshSummary() {
+    if (!summary) return;
+    let taskText = "tasks are loading";
+    try {
+      const data = window.__paBridge?.todayTasks?.();
+      if (data) {
+        const open = (data.items || []).filter(x => !x.done).length;
+        const done = (data.items || []).filter(x => x.done).length;
+        taskText = `${open} open task${open === 1 ? "" : "s"}, ${done} completed`;
+      }
+    } catch {}
+    let eventCount = 0;
+    try { eventCount = window.__horizonPlannerEvents?.()?.length || 0; } catch {}
+    summary.textContent = `Today (${todayKey()}): ${taskText}. ${eventCount ? `${eventCount} calendar item${eventCount === 1 ? "" : "s"} shown.` : "Open Calendar to load today’s events."}`;
+  }
+  byId("dailyPlannerAiBtn")?.addEventListener("click", () => {
+    refreshSummary();
+    let tasks = null;
+    try { tasks = window.__paBridge?.todayTasks?.() || null; } catch {}
+    let events = [];
+    try { events = window.__horizonPlannerEvents?.() || []; } catch {}
+    const eventLines = events.map(e => `- ${e.startTime || ""} ${e.title}${e.endTime ? `–${e.endTime}` : ""}${e.description ? `: ${e.description}` : ""}`.trim()).join("\n");
+    const taskLines = (tasks?.items || []).map(t => `- ${t.done ? "Done" : "Open"}: ${t.text}${t.time ? ` at ${t.time}` : ""} (${t.priority || "medium"})`).join("\n") || "No task details loaded yet.";
+    const prompt = `Help me make a practical daily plan for ${todayKey()}. Read the tasks and calendar details below, prioritize them, and suggest realistic time blocks with breaks. If I ask you to add tasks, use Horizon's task action so they save to my account. If Full access is enabled, you may add the tasks I directly request; otherwise show me the normal confirmation. Do not claim a reminder was sent unless the notification action succeeds.\n\nToday's tasks:\n${taskLines}\n\nToday's calendar:\n${eventLines || "No calendar events are scheduled for today."}`;
+    if (typeof window.showSection === "function") window.showSection("ai");
+    const input = byId("aiInput");
+    const send = byId("aiSendBtn");
+    if (!input || !send) {
+      if (summary) summary.textContent = "Horizon AI is unavailable right now. Open the AI tab and try again.";
+      return;
+    }
+    input.value = prompt;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    input.focus();
+    send.click();
+  });
+  byId("dailyPlannerNotifBtn")?.addEventListener("click", () => {
+    if (typeof window.showSection === "function") window.showSection("settings");
+    const card = byId("notificationsSettingsCard");
+    card?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const master = byId("masterNotificationBtn");
+    master?.focus({ preventScroll: true });
+    if (summary) summary.textContent = "Use the notification control below to enable device reminders. Your browser may ask for permission.";
+  });
+  document.addEventListener("horizon:calendar-open", refreshSummary);
+  document.addEventListener("horizon:tasks-updated", refreshSummary);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshSummary(); });
+  window.setTimeout(refreshSummary, 900);
 })();
 </script>
 
