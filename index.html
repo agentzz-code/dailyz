@@ -6161,6 +6161,200 @@ main > #ai.active {
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style>
 
+<style id="horizon-soft-motion-interface-v1">
+/* Horizon's refreshed visual system: calm cloud whites, aqua and mint accents,
+   featherweight surfaces, and short motion that stays responsive on phones. */
+:root {
+  --horizon-ink: #18242d;
+  --horizon-muted: #71808a;
+  --horizon-line: rgba(53, 94, 104, .11);
+  --horizon-surface: rgba(255, 255, 255, .86);
+  --horizon-surface-solid: #fff;
+  --horizon-aqua: #4dc9dc;
+  --horizon-mint: #62dfc0;
+  --horizon-accent: #21b9c9;
+  --horizon-shadow: 0 14px 38px rgba(37, 83, 96, .075), 0 2px 8px rgba(37, 83, 96, .035);
+  --horizon-radius: 22px;
+}
+html:not(.dark):not(.theme-palette) body {
+  color: var(--horizon-ink);
+  background: #f5f8f9;
+}
+html:not(.dark):not(.theme-palette) .motion-bg {
+  background:
+    radial-gradient(ellipse at 14% 4%, rgba(99, 222, 240, .25), transparent 35%),
+    radial-gradient(ellipse at 92% 12%, rgba(104, 234, 203, .20), transparent 33%),
+    linear-gradient(155deg, #f4fafb 0%, #f8fafb 52%, #f3f8f8 100%);
+  transition: background .35s ease;
+}
+html:not(.dark):not(.theme-palette) .motion-orb { display: none; }
+html.dark {
+  --horizon-ink: #eef5f6;
+  --horizon-muted: #9baeb4;
+  --horizon-line: rgba(210, 239, 239, .11);
+  --horizon-surface: rgba(27, 39, 43, .9);
+  --horizon-surface-solid: #1b272b;
+  --horizon-shadow: 0 14px 38px rgba(0, 0, 0, .22);
+}
+html.dark body { background: #111a1d; color: var(--horizon-ink); }
+html.dark .motion-bg {
+  background: radial-gradient(ellipse at 12% 0%, rgba(41, 146, 164, .15), transparent 36%),
+              radial-gradient(ellipse at 90% 10%, rgba(46, 160, 133, .12), transparent 34%), #111a1d;
+}
+.theme-palette { --horizon-radius: 22px; }
+
+.header {
+  position: relative;
+  z-index: 2;
+  align-items: center;
+  min-height: 72px;
+}
+.header .logo {
+  color: var(--horizon-ink);
+  font-size: clamp(25px, 2.3vw, 31px);
+  font-weight: 780;
+  letter-spacing: -1.2px;
+}
+.header .date { color: var(--horizon-muted); font-size: 12px; font-weight: 550; }
+.header-actions { gap: 9px; }
+.icon-button {
+  width: 40px; height: 40px; border: 1px solid var(--horizon-line);
+  border-radius: 14px; background: var(--horizon-surface); color: var(--horizon-ink);
+  box-shadow: 0 4px 12px rgba(37,83,96,.04);
+  transition: transform .2s cubic-bezier(.2,.8,.2,1), background .2s ease, box-shadow .2s ease;
+}
+.icon-button:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(37,83,96,.1); }
+.icon-button:active { transform: scale(.94); }
+
+/* App navigation */
+#primaryNavigation {
+  background: rgba(255,255,255,.76) !important;
+  border-color: rgba(255,255,255,.92) !important;
+  box-shadow: 0 12px 36px rgba(37,83,96,.09), inset 0 1px 0 #fff !important;
+}
+#primaryNavigation .tab {
+  min-height: 46px;
+  color: #71808a;
+  font-weight: 650;
+  transition: color .2s ease, background .2s ease, transform .22s cubic-bezier(.2,.8,.2,1);
+}
+#primaryNavigation .tab:hover { color: #263f48; background: rgba(228,247,247,.72); }
+#primaryNavigation .tab.active {
+  color: #087e89 !important;
+  background: linear-gradient(120deg, rgba(91,220,233,.2), rgba(99,231,192,.22)) !important;
+  border-color: rgba(82,209,213,.22) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 4px 12px rgba(43,164,168,.08) !important;
+}
+#primaryNavigation .tab.active::before { background: linear-gradient(120deg, rgba(96,219,231,.12), rgba(101,231,192,.12)); }
+#primaryNavigation .nav-icon { transition: transform .24s cubic-bezier(.2,.8,.2,1); }
+#primaryNavigation .tab.active .nav-icon { transform: translateY(-1px) scale(1.06); }
+html.dark #primaryNavigation {
+  background: rgba(25, 38, 42, .82) !important;
+  border-color: rgba(215, 248, 246, .12) !important;
+  box-shadow: 0 14px 38px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.1) !important;
+}
+html.dark #primaryNavigation .tab { color: #a5b6bb; }
+html.dark #primaryNavigation .tab:hover { color: #efffff; background: rgba(84,197,205,.1); }
+html.dark #primaryNavigation .tab.active { color: #9af0e2 !important; background: linear-gradient(120deg, rgba(67,190,206,.18), rgba(68,211,166,.16)) !important; border-color: rgba(95,219,211,.18) !important; }
+
+/* Consistent page rhythm and card surfaces */
+main > .section.active:not(#ai) { animation: horizonPageEnter .34s cubic-bezier(.2,.75,.25,1) both; }
+@keyframes horizonPageEnter { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+.dashboard-greeting, .horizon-page-heading h1 { color: var(--horizon-ink); letter-spacing: -.9px; }
+.dashboard-date, .horizon-page-description, .horizon-muted-copy { color: var(--horizon-muted); }
+.dashboard-card,
+.horizon-more-card,
+.horizon-task-manager-shell > .dashboard-card,
+.study-goal-card, .study-progress-card, .study-subject,
+.study-timer-card, .study-mini-player, .study-music-launch,
+.study-stats-summary-card, .calendar-card, .settings-card,
+.planner-card, .planner-event-card, .prayer-card, .task-card {
+  border: 1px solid var(--horizon-line);
+  border-radius: var(--horizon-radius);
+  background: var(--horizon-surface);
+  box-shadow: var(--horizon-shadow);
+}
+.dashboard-card {
+  padding: clamp(17px, 2.1vw, 24px);
+  margin-bottom: 15px;
+  transition: box-shadow .22s ease, border-color .22s ease, transform .22s cubic-bezier(.2,.8,.2,1);
+}
+.dashboard-card:hover { border-color: rgba(60,190,196,.22); box-shadow: 0 18px 42px rgba(37,83,96,.1); }
+.dashboard-title { color: #64818a; letter-spacing: .65px; }
+.dashboard-progress-bar, .study-progress-bar { overflow: hidden; border-radius: 999px; background: rgba(82,155,162,.13); }
+.dashboard-progress-fill, .study-progress-fill { border-radius: inherit; background: linear-gradient(90deg, var(--horizon-aqua), var(--horizon-mint)); }
+.dashboard-streak { border-color: var(--horizon-line); border-radius: 17px; }
+.horizon-more-card { transition: transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s ease, border-color .22s ease; }
+.horizon-more-card:hover { transform: translateY(-3px); border-color: rgba(61,193,195,.28); box-shadow: 0 16px 34px rgba(37,83,96,.1); }
+.horizon-more-icon { background: linear-gradient(140deg, rgba(95,218,232,.18), rgba(96,227,189,.24)); color: #198c98; }
+
+/* Form controls: clear hit areas, subtle focus, no layout-shifting effects. */
+input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+  accent-color: var(--horizon-accent);
+}
+html:not(.dark):not(.theme-palette) input:not([type="checkbox"]):not([type="radio"]),
+html:not(.dark):not(.theme-palette) select,
+html:not(.dark):not(.theme-palette) textarea {
+  border-color: var(--horizon-line);
+  border-radius: 13px;
+}
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 3px solid rgba(44,190,203,.35);
+  outline-offset: 2px;
+}
+.horizon-quick-action, .setting-button, .add-button, .welcome-button,
+.auth-button, .study-timer-btns button, .study-add-btn {
+  border-radius: 13px;
+  transition: transform .18s cubic-bezier(.2,.8,.2,1), box-shadow .18s ease, filter .18s ease;
+}
+.horizon-quick-action:hover, .setting-button:hover, .add-button:hover, .welcome-button:hover { transform: translateY(-1px); }
+.horizon-quick-action:active, .setting-button:active, .add-button:active, .welcome-button:active { transform: scale(.975); }
+
+/* Mobile: floating glass dock like the reference, sized for thumbs and safe areas. */
+@media (max-width: 760px) {
+  body { padding-inline: 16px; padding-block-start: max(env(safe-area-inset-top), 12px); padding-block-end: calc(92px + env(safe-area-inset-bottom)); }
+  .header { min-height: 62px; padding: 8px 1px 13px; }
+  .tabs#primaryNavigation {
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 24px);
+    padding: 6px;
+    gap: 3px;
+    border-radius: 25px !important;
+    background: rgba(249,252,252,.79) !important;
+    border: 1px solid rgba(255,255,255,.92) !important;
+    -webkit-backdrop-filter: blur(28px) saturate(175%);
+    backdrop-filter: blur(28px) saturate(175%);
+    box-shadow: 0 10px 28px rgba(34,75,84,.16), inset 0 1px 0 #fff !important;
+  }
+  #primaryNavigation::before {
+    top: 5px; bottom: 5px; border-radius: 20px;
+    background: linear-gradient(130deg, rgba(83,211,229,.25), rgba(94,230,185,.26));
+    border: 1px solid rgba(90,211,203,.2);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.72), 0 3px 10px rgba(53,167,163,.1);
+  }
+  #primaryNavigation::after { display: none; }
+  #primaryNavigation .tab { min-height: 50px; flex-basis: 59px; width: 59px; min-width: 59px; border-radius: 20px; }
+  #primaryNavigation .tab.active { color: #087e89 !important; background: transparent !important; border-color: transparent !important; box-shadow: none !important; }
+  #primaryNavigation .tab.active::before { display: none; }
+  #primaryNavigation .nav-icon { font-size: 20px; }
+  #primaryNavigation .nav-label { font-size: 9.5px; font-weight: 700; }
+  html.dark #primaryNavigation { background: rgba(25,37,41,.82) !important; border-color: rgba(255,255,255,.15) !important; }
+  html.dark #primaryNavigation::before { background: linear-gradient(130deg, rgba(64,175,193,.22), rgba(64,192,150,.2)); border-color: rgba(130,229,212,.14); }
+  html.dark #primaryNavigation .tab.active { color: #a4f1e3 !important; }
+  .dashboard-card { padding: 17px; margin-bottom: 12px; }
+  .dashboard-card:hover, .horizon-more-card:hover { transform: none; }
+}
+@media (max-width: 380px) {
+  #primaryNavigation { max-width: calc(100vw - 14px) !important; }
+  #primaryNavigation .tab { flex-basis: 54px; width: 54px; min-width: 54px; }
+  body { padding-inline: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  main > .section.active:not(#ai) { animation: none; }
+  .dashboard-card, .horizon-more-card, .icon-button, #primaryNavigation .tab { transition: none !important; }
+}
+</style>
+
 </head>
 
 <body>
